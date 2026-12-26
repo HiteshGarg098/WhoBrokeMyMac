@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loadlings columns</title>
+<meta name="claude:search" content="Interactive prototype of Loadlings, a Mac notch app: dot-matrix creatures on columns show each app's share, under a Whole Mac bar showing overall CPU, memory, GPU, energy, network and disk use.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Figtree:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--calm:#3df5d0;--active:#8b6cff;--hot:#ff5e4d;--ink:#e6f7f5;--soft:#9dbdc0;--heat:var(--calm);
+  --f:"M PLUS Rounded 1c",ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#3fa9b8;color:var(--ink);font:500 15px/1.4 var(--f);font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;padding:0}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+#dock{z-index:1}
+#bar{position:fixed;inset:0 0 auto;height:34px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;
+  font:500 13px system-ui,sans-serif;color:#06303a;background:#ffffff38}
+#bar span+span{margin-left:16px}
+
+/* notch */
+#notch{position:fixed;top:0;left:50%;translate:-50% 0;width:200px;height:41px;z-index:5;
+  transition:width .42s cubic-bezier(.22,.8,.2,1),height .42s cubic-bezier(.22,.8,.2,1),top .3s}
+#notch::before,#notch::after{content:"";position:absolute;top:0;width:14px;height:14px}
+#notch::before{right:100%;background:radial-gradient(circle at 0 100%,#0000 13.5px,#000 14px)}
+#notch::after{left:100%;background:radial-gradient(circle at 100% 100%,#0000 13.5px,#000 14px)}
+#skin{position:absolute;inset:0;overflow:hidden;border-radius:0 0 12px 12px;background:linear-gradient(#000 60px,#04101a);transition:border-radius .42s}
+#glow{position:absolute;inset:auto 0 0;height:7px;pointer-events:none;
+  background:radial-gradient(50% 100% at 50% 100%,#fff,var(--heat) 28%,#0000);opacity:0;transition:opacity .5s}
+#notch[data-s=asleep] #glow{opacity:.5;animation:breathe 5s ease-in-out infinite}
+#notch[data-s=asleep].stressed #glow{opacity:1;height:9px;animation-duration:2.2s}
+@keyframes breathe{50%{opacity:.25}}
+#notch[data-s=asleep]{cursor:pointer}
+#notch[data-s=surfacing]{width:min(400px,100vw - 32px);height:104px}
+#notch[data-s=peek]{width:min(400px,100vw - 32px);height:132px}
+#notch[data-s=open]{width:min(680px,100vw - 32px);height:534px}
+#notch[data-s=surfacing] #skin,#notch[data-s=peek] #skin{border-radius:0 0 30px 30px}
+#notch[data-s=open] #skin{border-radius:0 0 38px 38px}
+.pill #notch{top:5px}.pill #notch::before,.pill #notch::after{display:none}
+.pill #notch[data-s=asleep]{width:150px;height:24px}
+.pill #notch[data-s=asleep] #skin{border-radius:12px}
+.pill #notch:not([data-s=asleep]) #skin{border-radius:26px}
+#water,#ink{position:absolute;top:0;left:50%;translate:-50% 0;pointer-events:none}
+.view{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+[data-s=open] #full,[data-s=peek] #mini,[data-s=surfacing] #mini{opacity:1;visibility:visible;transition-delay:.14s}
+#mini{width:100%;text-align:left;padding:44px 20px 0 108px;display:block}
+#mini b{display:block;font-size:20px;line-height:1.2;font-weight:700}
+#mini span{display:block;color:var(--ink)}
+#mini small{display:block;font-size:13px;color:var(--soft);margin-top:4px}
+[data-s=surfacing] #mini small{display:none}
+
+/* open view */
+#full{padding:44px 24px 0}
+header{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;height:76px}
+h1{margin:0;font-size:23px;line-height:1.2;font-weight:700;text-wrap:balance}
+header p{white-space:nowrap;margin:3px 0 0;color:var(--soft);font-size:14px}
+#acts{display:flex;gap:8px;flex:none}
+.b{min-height:36px;padding:0 15px;border-radius:18px;background:#e6f7f51c;font-size:14px;font-weight:700;white-space:nowrap}
+.b:hover{background:#e6f7f533}.b.go{background:var(--ink);color:#04101a}.b.go:hover{background:#fff}
+.b.bad{background:var(--hot);color:#1c0300}
+#cells{position:absolute;top:0;bottom:0;left:50%;translate:-50% 0;pointer-events:none}
+.cell{position:absolute;left:0;top:0;display:grid;place-items:center;border-radius:50%;pointer-events:auto;text-align:center}
+.cell i{font-style:normal;font-size:13px;line-height:1.2;white-space:nowrap;text-shadow:0 0 6px #000,0 0 3px #000}
+.cell i b{display:block;font-weight:700}
+.cell.big i{font-size:15px}.cell.big i b{font-size:19px}
+.cell.out i{position:absolute;top:calc(100% + 3px)}
+.nogl .cell{border:2px solid var(--calm)}
+#list{position:absolute;right:24px;top:166px;width:min(290px,46%);margin:0;padding:0;list-style:none}
+#list li{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;min-height:46px}
+#list small{display:block;color:var(--soft);font-size:13px;line-height:1.1}
+#list p{margin:0;grid-column:1/-1;font-size:15px;color:var(--soft)}
+#list .b{min-height:32px;padding:0 12px}
+#res{position:absolute;left:18px;right:18px;bottom:76px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+#res button{min-height:46px;border-radius:16px;color:var(--soft);font-size:14px;line-height:1.25}
+#res b{display:block;font-size:14px;color:var(--ink)}
+#res button:hover{background:#e6f7f510}
+#res [aria-pressed=true]{background:#e6f7f51f;color:var(--ink)}
+#time{position:absolute;left:24px;right:24px;bottom:12px;height:56px}
+#time canvas{width:100%;height:36px;display:block}
+#time input{position:absolute;inset:0 0 auto;width:100%;height:36px;margin:0;opacity:0;cursor:ew-resize}
+#time:focus-within canvas{outline:2px solid #fff;outline-offset:3px;border-radius:6px}
+#time div{display:flex;justify-content:space-between;color:var(--soft);font-size:13px}
+#time div button{color:var(--calm);font-weight:700}
+
+/* review controls */
+#dock{position:fixed;left:50%;translate:-50% 0;bottom:20px;width:min(860px,100vw - 32px);padding:14px 18px;border-radius:24px;
+  background:#f4fffc;color:#06303a;display:grid;grid-template-columns:auto 1fr;gap:8px 16px;align-items:center}
+#dock>b{font-weight:700;font-size:14px}
+#dock div{display:flex;flex-wrap:wrap;gap:4px}
+#dock button{min-height:38px;padding:0 13px;border-radius:19px;font-size:14px}
+#dock button:hover{background:#06303a14}
+#dock [aria-pressed=true]{background:#06303a;color:#f4fffc}
+#dock :focus-visible{outline-color:#06303a}
+#dock p{grid-column:1/-1;margin:2px 0 0;font-size:13px;color:#2b5661}
+@media(max-width:620px){
+  #bar span:not(:first-child){display:none}
+  #full{padding-inline:16px}header{gap:8px}h1{font-size:18px}header p{font-size:13px}
+  #acts{flex-direction:column;gap:4px}.b{min-height:32px;padding:0 11px;font-size:13px}
+  #res{left:6px;right:6px}#res button,#res b{font-size:12px}#time{left:16px;right:16px}
+  #list{right:14px;width:52%}#list li{gap:6px}
+  #dock{grid-template-columns:1fr;gap:4px;padding:12px;bottom:8px}#dock button{padding:0 9px;font-size:13px}#dock p{display:none}
+}
+@media(max-height:780px){#dock p{display:none}#dock{bottom:8px;padding-block:8px}#notch[data-s=open]{height:504px}}
+.still *,.still *::before{transition-duration:.01s!important;animation:none!important}
+
+/* one family: dot lettering, black panel, a flat dotted desktop per design */
+:root{--f:Figtree,"Helvetica Neue",system-ui,sans-serif;--low:#000;--ink:#fff;--soft:#a5a5a5;--desk:#dedfdd}
+body{background:radial-gradient(circle,#00000024 1.6px,#0000 2px) 0 0/16px 16px,var(--desk)}
+h1,#mini b{font-family:Doto,var(--f)!important;font-weight:900!important;font-size:26px!important;line-height:1.05!important}
+[data-look=kaiju]{--desk:#ff9d5c}[data-look=beast]{--desk:#9cc9ff}[data-look=rooms]{--desk:#a9dcae}[data-look=swarm]{--desk:#ffb9c9}
+[data-look=derby]{--desk:#8fd8e8}[data-look=flip]{--desk:#ffe34d}[data-look=voxel]{--desk:#b9b4ff}
+.cell[data-m=left],.cell[data-m=right],.cell[data-m=lane]{border-radius:8px}
+.cell[data-m=left]{justify-items:end;text-align:right}.cell[data-m=right]{justify-items:start;text-align:left}
+.cell[data-m=room]{align-items:end;padding-bottom:3px}
+.cell[data-m=lane]{justify-items:start}.cell[data-m=lane] i{display:flex;justify-content:space-between;width:calc(var(--lw) - 14px)}
+#all{position:absolute;left:24px;right:24px;top:110px;display:flex;justify-content:space-between;font-size:14px;line-height:20px}#all span{font-weight:700}
+#skin{background:linear-gradient(#000 60px,var(--low))}
+.cell{border-radius:14px}.cell[data-m=in],.cell[data-m=out],.cell[data-m=dial]{border-radius:50%}
+.cell[data-m=out] i{position:absolute;top:calc(100% + 3px)}
+.cell[data-m=floor],.cell[data-m=peak]{align-items:end}.cell[data-m=peak]{align-items:start}
+.cell[data-m=dial] i{position:absolute;top:66%}
+.cell[data-m=dial] i b{font-size:.85em}.cell[data-m=dial] i{display:flex;flex-direction:column-reverse;font-size:20px;font-weight:600}
+.cell.hot[data-m=floor] i,.cell.hot[data-m=peak] i{color:var(--hot)}
+@media(max-width:620px){h1{font-size:20px!important}.cell i{font-size:12px}.cell[data-m=room] i{display:flex;gap:6px}#dock b{display:none}}
+.info{position:relative;width:18px;height:18px;margin-left:7px;border-radius:50%;border:1.5px solid var(--soft);color:var(--soft);font-size:12px;font-weight:700;line-height:15px;text-align:center;padding:0;vertical-align:1px}
+.info::after{content:'';position:absolute;inset:-9px}.info:hover,.info[aria-expanded=true]{background:#fff;border-color:#fff;color:#000}
+#list{max-height:240px;overflow-y:auto;scrollbar-width:none}
+
+.cell.proc i{position:absolute;left:50%;top:calc(100% - 34px);translate:-50% 0;width:74px;white-space:normal;font-size:12px}.cell.proc i b{font-weight:600}
+#meet{position:absolute;left:300px;right:24px;top:172px}
+#meet blockquote{position:relative;margin:0;padding:14px 20px;min-height:52px;background:#f2f2f2;color:#000;font-size:19px;line-height:1.25;font-weight:700;text-wrap:balance;
+  clip-path:polygon(10px 0,calc(100% - 10px) 0,calc(100% - 10px) 5px,calc(100% - 5px) 5px,calc(100% - 5px) 10px,100% 10px,100% calc(100% - 10px),calc(100% - 5px) calc(100% - 10px),calc(100% - 5px) calc(100% - 5px),calc(100% - 10px) calc(100% - 5px),calc(100% - 10px) 100%,10px 100%,10px calc(100% - 5px),5px calc(100% - 5px),5px calc(100% - 10px),0 calc(100% - 10px),0 10px,5px 10px,5px 5px,10px 5px)}
+#meet::before{content:'';position:absolute;left:-15px;top:21px;width:15px;height:15px;background:#f2f2f2;clip-path:polygon(0 5px,5px 5px,5px 0,100% 0,100% 100%,10px 100%,10px 10px,0 10px)}
+#meet.no blockquote,#meet.no::before{background:var(--hot)}
+#meet dl{margin:18px 0 0 20px;font-size:15px;line-height:1.3}#meet dt{color:var(--soft);font-size:13px}#meet dd{margin:1px 0 11px}
+#home{flex:none;width:44px;height:44px;margin:-4px -8px 0 -12px;border-radius:12px;display:grid;place-items:center}#home[hidden]{display:none}#home canvas{width:28px;height:28px;transition:transform .16s steps(3)}
+#home:hover{background:#e6f7f51c}#home:hover canvas{transform:translateX(-4px)}header>div:nth-child(2){flex:1}
+#kin{position:absolute;left:320px;right:18px;top:370px;height:36px;display:flex;align-items:center;justify-content:space-between}#kin[hidden]{display:none}
+#kin span{font-size:13px;color:var(--soft)}#kin div{display:flex}#kin button{position:relative;width:39px;height:36px;display:grid;place-items:center;opacity:.5}
+#kin canvas{width:27px;height:21px;transition:transform .15s steps(2)}#kin button:hover,#kin button:focus-visible,#kin [aria-current]{opacity:1}#kin button:not([aria-current]):hover canvas{transform:translateY(-4px)}
+#kin [aria-current]::after{content:'';position:absolute;bottom:0;left:6px;right:6px;height:3px;background:radial-gradient(circle,#f2f2f2 1.2px,#0000 1.5px) 0 0/3px 3px}
+#meet.in{animation:say .22s steps(4) both}@keyframes say{from{opacity:0;transform:translateX(-15px)}}
+@media(max-width:620px){#list .info{margin-left:5px}header>div:first-child{min-width:0}#acts{flex-direction:row!important}#home{margin-right:-4px}#kin{left:156px;right:10px;justify-content:flex-end}#kin span{display:none}#kin button{width:37px}#meet{left:150px;right:12px}#meet blockquote{font-size:15px;padding:10px 12px}#meet dl{margin:12px 0 0 10px;font-size:13px}#meet dd{margin-bottom:7px}}
+</style>
+</head>
+<body>
+<div id="bar" aria-hidden="true"><div><span><b>Finder</b></span><span>File</span><span>Edit</span><span>View</span></div><div><span id="clock"></span></div></div>
+
+<section id="notch" data-s="asleep" aria-label="Loadlings">
+  <div id="skin">
+    <div id="glow"></div>
+    <canvas id="ink" aria-hidden="true"></canvas>
+    <button id="mini" class="view"><b></b><span></span><small></small></button>
+    <div id="full" class="view">
+      <header><button id="home" hidden><canvas width="60" height="60"></canvas></button><div><h1></h1><p></p></div><div id="acts"></div></header>
+      <div id="all"><b>Whole Mac</b><span></span></div>
+      <div id="cells"></div>
+      <ul id="list" hidden></ul>
+      <div id="meet" aria-live="polite" hidden><blockquote></blockquote><dl></dl></div>
+      <nav id="kin" hidden><span></span><div></div></nav>
+      <div id="res" role="group" aria-label="Resource"></div>
+      <div id="time"><canvas></canvas><input id="scrub" type="range" min="-60" max="0" step="1" value="0" aria-label="Look back through the last hour">
+        <div><span>60 min ago</span><button id="now">Now</button></div></div>
+    </div>
+  </div>
+</section>
+
+<div id="dock">
+  <b id="l1">Simulate</b><div id="scen" role="group" aria-labelledby="l1"></div>
+  <b id="l2">Show</b><div id="states" role="group" aria-labelledby="l2"></div>
+  <p><b id="about"></b> Readings are simulated. Hover the notch to peek, click to open, click an app to look inside. Press P to open and Esc to go back.</p>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s), clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)), mix=(a,b,t)=>a+(b-a)*t;
+const notch=$('#notch'), root=document.documentElement;
+
+/* ---------- simulated readings ---------- */
+const RES={
+  cpu:{n:'CPU',f:v=>(v>0&&v<.05?'<0.1':v<1?v.toFixed(1):Math.round(v))+'%',lim:15,cap:100,say:a=>`${a} is using the most CPU`},
+  mem:{n:'Memory',f:v=>v<1?Math.round(v*1000)+' MB':v.toFixed(1)+' GB',lim:6,cap:16,say:a=>`${a} is filling your memory`},
+  gpu:{n:'GPU',f:v=>Math.round(v)+'%',lim:80,cap:100,say:a=>`${a} is working your GPU hard`},
+  pow:{n:'Energy',f:v=>v.toFixed(1)+' W',lim:9,say:a=>`${a} is draining your battery`},
+  net:{n:'Network',f:v=>v<1?Math.round(v*1000)+' KB/s':v.toFixed(1)+' MB/s',lim:60,say:a=>`${a} is using most of your network`},
+  disk:{n:'Disk',f:v=>v<1?Math.round(v*1000)+' KB/s':v.toFixed(v<10?1:0)+' MB/s',lim:200,say:a=>`${a} is keeping your disk busy`}
+}, RK=Object.keys(RES);
+const APPS=[
+  ['Chrome',[1.4,2.6,6,.5,.3,1],[['Tab helper',4127,.74],['GPU helper',4098,.13],['Browser',4091,.08],['Network helper',4099,.05]]],
+  ['Xcode',[.7,1.9,1,.3,.01,2],[['swift-frontend',6320,.58],['Xcode',6204,.27],['SourceKit',6251,.15]]],
+  ['Slack',[.3,.7,1,.1,.02,.1],[['Slack helper',2210,.7],['Slack',2204,.3]]],
+  ['Figma',[.5,1.1,7,.3,.05,.2],[['Figma renderer',5120,.81],['Figma',5102,.19]]],
+  ['Terminal',[.2,.3,.2,.1,.01,.3],[['node',8812,.79],['python3',8840,.14],['zsh',8790,.03],['qx-sync',8871,.02],['Terminal',8788,.02]]],
+  ['Spotify',[.2,.4,1,.1,.2,.4],[['Spotify helper',3315,.62],['Spotify',3302,.38]]],
+  ['macOS',[1.1,2.4,8,.4,.05,1.5],null],
+  ['Loadlings',[.04,.07,.3,.02,0,0],[['Loadlings',9001,1]]]
+].map(([n,b,p],i)=>({n,b,p,i}));
+const PAST=[['Xcode','cpu',36,41,34],['Xcode','pow',11,41,34],['Figma','gpu',48,53,47],['Chrome','net',28,23,19],['macOS','disk',150,13,10]];
+const SCEN={
+  calm:{n:'All calm',ev:[]},
+  tab:{n:'Runaway tab',ev:[['Chrome','cpu',19.8,4,0],['Chrome','pow',5.6,4,0]]},
+  leak:{n:'Memory leak',ev:[['Terminal','mem',5.7,9,0],['Terminal','cpu',3.8,9,0]]},
+  gpu:{n:'GPU hog',ev:[['Figma','gpu',84,3,0],['Figma','pow',5.8,3,0]]},
+  disk:{n:'macOS indexing',ev:[['macOS','disk',372,6,0],['macOS','cpu',7.4,6,0]]}
+};
+let scen='tab', state='asleep', res='cpu', back=0, drill=null, busy=null, ask=null, meet=null, meetT=0, meetDir=0, surfT=0, still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const gone=new Set, dead=new Set, ignored=new Set;
+const wob=x=>Math.sin(x*1.7)*.5+Math.sin(x*2.9+1)*.3+Math.sin(x*.61+4)*.2;
+const share=a=>a.p?a.p.reduce((s,p)=>s+(dead.has(p[1])?0:p[2]),0):1;
+function val(a,k,m){
+  if(m===0&&gone.has(a.n))return 0;
+  const x=m===0?performance.now()/1600:m*.8+a.i*9;
+  let v=a.b[RK.indexOf(k)]*(1+(k==='mem'?.04:.28)*wob(x+a.i*3));
+  const hot=[...PAST,...SCEN[scen].ev];
+  for(const [n,r,add,from,to] of hot) if(n===a.n&&r===k&&m<=from&&m>=to){
+    if(m===0&&a.p&&dead.has(a.p[0][1]))continue;
+    const live=to===0, grow=k==='mem'?clamp((from-m)/from+.12):Math.min(1,(from-m+1)/1.6,live?1:(m-to+1)/1.6);
+    v+=add*grow*(1+.05*wob(x*1.4));
+  }
+  return Math.max(0,v*(m===0?share(a):1));
+}
+const total=(k,m)=>APPS.reduce((s,a)=>s+val(a,k,m),0);
+/* job scene, what it says, when it gets busy, what follows if it is stopped */
+const INFO={
+  4127:['page',"I run what's inside your open tabs.",'A page has video, ads or a stuck script','those tabs show an error until you reload them.'],
+  4098:['wave','I draw pages and play your videos.','You watch video or scroll heavy pages','Chrome starts a new one. Windows may flicker.'],
+  4091:['boss','I run every Chrome window.','Many tabs are opening at once','all of Chrome closes.'],
+  4099:['net','I fetch pages and downloads for every tab.','Large downloads are running','Chrome starts a new one. Downloads may fail.'],
+  6320:['build','I turn your Swift code into an app.','A build is running','the current build fails.'],
+  6204:['boss','I run every Xcode window.','Large projects are open','all of Xcode closes.'],
+  6251:['type','I finish your code as you type.','Xcode is indexing a project','code completion pauses for a while.'],
+  2210:['chat','I draw Slack and your messages.','Busy channels or huddles are open','the window may go blank until you reopen it.'],
+  2204:['boss','I run all of Slack.','Slack is catching up after a break','all of Slack closes.'],
+  5120:['draw','I draw the design file you have open.','The file is large or has many layers','that file may close and lose recent changes.'],
+  5102:['boss','I run every Figma window.','Several files are opening','all of Figma closes.'],
+  8812:['type',"I'm running vite in your my-app folder.",'It rebuilds after a change','that dev server stops until you start it again.'],
+  8840:['plot',"I'm running train.py in your models folder.",'The script is calculating','the script ends and unsaved results are lost.'],
+  8790:['type','I read the commands you type in Terminal.','A new Terminal window opens','that Terminal session ends.'],
+  8871:['what',"Loadlings doesn't recognise me.",null,"Loadlings can't tell what will happen.",'Started by Terminal, from your Downloads folder. No verified developer.'],
+  8788:['boss','I run every Terminal window.','A command prints a lot of text','all Terminal windows close, and so does anything running in them.'],
+  3315:['page','I draw the Spotify window.','Lyrics or video are showing','the window may go blank until you reopen it.'],
+  3302:['music','I play your music.','Songs are downloading','the music stops and Spotify closes.'],
+  9001:['beat',"I'm Loadlings. I read usage and draw this panel.",'This panel is open',null]
+};
+/* culprit rules from the PRD: most pressured resource first, then its biggest user */
+function judge(m){
+  let best=null;
+  for(const k of RK){ if(k==='net')continue;
+    for(const a of APPS){ if(m===0&&ignored.has(a.n)||a.n==='Loadlings')continue;
+      const v=val(a,k,m); let p=v/RES[k].lim;
+      if(k==='mem')p=total(k,m)>13?p+.35:p*.6;
+      if(k==='pow')p*=.75;
+      if(!best||p>best.p)best={a,k,v,p};
+    }}
+  best.bad=best.p>=1; return best;
+}
+/* overall: against capacity where there is one, otherwise against the hour's peak */
+const peaks={};const peak=k=>peaks[k+scen]??=Math.max(...Array.from({length:61},(_,m)=>total(k,m)));
+const whole=(k,m)=>{const v=total(k,m),c=RES[k].cap||Math.max(peak(k),v);return{v,c,text:k==='mem'?`${v.toFixed(1)} of 16 GB used`:RES[k].cap?`${RES[k].f(v)} of ${RES[k].n} used`:`${RES[k].f(v)}, hour's peak ${RES[k].f(c)}`}};
+const top1=(k,m)=>APPS.map(a=>({a,v:val(a,k,m)})).sort((x,y)=>y.v-x.v)[0];
+const lasted=()=>SCEN[scen].ev[0]?.[3];
+
+/* ---------- looks: eight ways for dot creatures to show the same readings ---------- */
+const mk=(n,hash,pal,d)=>({n,hash,pal,d});
+const LOOKS={
+  columns:mk('Columns','columns',['#f2f2f2','#f2f2f2','#ff2d2d'],'The bar shows your whole Mac. The columns show how that use splits between apps.')
+
+};
+let look='columns', W=680,H=500,T=2.4,GP=5;
+const DPR=()=>Math.min(2,devicePixelRatio||1), TAU=Math.PI*2, RED='#ff2d2d', WHITE='#f2f2f2';
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)), shade=(h,k)=>`rgb(${rgb(h).map(v=>Math.min(255,v*k)|0)})`;
+const HUE=['#5aa9ff','#35d6c3','#c58bff','#ff8ad1','#e8e8e8','#5fe07a','#ffd34d','#ff9a62'];
+const isHot=t=>t.heat>.8, hue=t=>isHot(t)?LOOKS[look].pal[2]:HUE[t.i%8];
+const ink=$('#ink'), g=ink.getContext('2d');
+
+/* hand-drawn creatures: # body, o eye or screen */
+const ART=[
+  '...#####...|.#########.|.###ooo###.|####o#o####|.###ooo###.|.#########.|...#####...|..#.....#..',
+  '#.........#|##..###..##|.#########.|.##o###o##.|.#########.|..###o###..|.#.#...#.#.|#..#...#..#',
+  '..#.#.#.#..|..#.#.#.#..|.#########.|##oo###oo##|###########|.###ooo###.|.#.#.#.#.#.|#..#...#..#',
+  '...#####...|..#######..|.##oo#oo##.|.##o##o###.|.#########.|.####o####.|.#########.|.#.##.##.#.',
+  '...#...#...|###########|#ooooooooo#|#oo#ooo#oo#|#ooooooooo#|#oo#####oo#|###########|..##...##..',
+  '..#.....#..|..##...##..|.#########.|##o#####o##|##.#####.##|.####o####.|..#######..|..#.#.#.#..',
+  '.#########.|.#ooooooo#.|.#o#ooo#o#.|.#ooooooo#.|.#oo###oo#.|.#ooooooo#.|.#########.|.##.....##.',
+  '..##...##..|.####.####.|.##o###o##.|.#########.|..#######..|...#####...|....###....|....#.#....'
+].map(a=>a.split('|'));
+const art=t=>t.p?[2,3,5,1][t.i%4]:t.i%8;
+const pixel=(k,x,y,step,blink)=>{const r=ART[k][y];if(y===7&&step)return r[(x+1)%11]==='#'?'#':'.';const c=r[x];return c==='o'&&blink&&k!==4&&k!==6?'#':c};
+const beat=t=>({step:Math.floor(T*(2+t.heat*8)+t.i)%2,blink:(T*.7+t.seed)%4<.14,hop:Math.abs(Math.sin(T*(1.6+t.heat*7)+t.seed))});
+
+const pool=new Map; let sparks=[], lastCtx='', order=[], orderKey='', dimCache={};
+const hash=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s)};
+function item(key,a,p,i){
+  let t=pool.get(key); if(t)return t;
+  const el=document.createElement('button');el.className=p?'cell proc':'cell';el.innerHTML='<i><b></b><span></span></i>';$('#cells').append(el);
+  t={key,a,p,i,x:0,y:0,vx:0,vy:0,r:0,share:0,heat:0,al:0,new:true,el,seed:i*1.73+(p?20:0)};
+  if(p){el.tabIndex=-1;el.onclick=()=>show(p)}else el.onclick=()=>{drill=a;ask=null;paint()};
+  pool.set(key,t);return t;
+}
+function gather(dt,sim){
+  const small=state!=='open', j=judge(back), k=small?j.k:res, inside=!small&&drill, ctx=small?'mini':inside?drill.n:'all';
+  if(ctx!==lastCtx){for(const t of pool.values()){t.al=0;t.new=true}lastCtx=ctx;sparks=[]}
+  const e=r=>sim?1:1-Math.exp(-dt*r), want=[];
+  const tot=total(k,back)||1, heatOf=a=>{const v=val(a,k,back)/RES[k].lim;return clamp(k==='mem'?(total(k,back)>13?v*1.1:v*.6):v,0,1.15)};
+  if(small){if(state!=='asleep')want.push([item(j.a.n,j.a,null,j.a.i),1,j.bad?1.05:.1,val(j.a,k,back)])}
+  else if(inside&&drill.p){const live=drill.p.filter(p=>back||!dead.has(p[1])),sum=live.reduce((s,p)=>s+p[2],0)||1,h=heatOf(drill),v=val(drill,k,back);
+    live.forEach(p=>want.push([item('p'+p[1],drill,p,drill.p.indexOf(p)),p[2]/sum,h*mix(.2,1,clamp(p[2]/sum*1.5)),v*p[2]/sum]))}
+  else for(const a of APPS){if(inside&&a!==drill)continue;const v=val(a,k,back);if(v/tot>=.004)want.push([item(a.n,a,null,a.i),v/tot,heatOf(a),v])}
+  const on=new Set;
+  for(const [t,s,h,v] of want){on.add(t);if(t.al<.01){t.share=s;t.heat=h}t.share=mix(t.share,s,e(4));t.heat=mix(t.heat,h,e(3));t.val=RES[k].f(v);t.al=mix(t.al,1,e(6))}
+  for(const t of pool.values())if(!on.has(t)){t.al=mix(t.al,0,e(9));if(t.al<.02)t.al=0}
+  /* ranking holds still while readings jitter, so nothing swaps places needlessly */
+  const ok=[ctx,k,back,scen,[...gone],[...dead]].join();
+  if(ok!==orderKey){orderKey=ok;order=want.slice().sort((a,b)=>b[1]-a[1]).map(w=>w[0].key)}
+  const list=[...pool.values()].filter(t=>t.al>0);
+  list.forEach(t=>{const r=order.indexOf(t.key);if(r>=0)t.rank=r;else if(on.has(t))t.rank=order.push(t.key)-1});
+  const pw=Math.min(400,innerWidth-32), half=!!inside;
+  const box=small?{x:W/2-pw/2+20,y:36,w:76,h:state==='peek'?84:62}:{x:26,y:160,w:half?W*.5-34:W-52,h:H-160-132};
+  box.cx=box.x+box.w/2;box.cy=box.y+box.h/2;
+  return {list,box,small,half,on,e};
+}
+
+const spark=(x,y,vx,vy,l,c,s=1.5)=>sparks.length<260&&sparks.push({x,y,vx,vy,l,m:l,c,s});
+function sprites(dt,gravity=0){
+  sparks=sparks.filter(s=>(s.l-=dt)>0);
+  for(const s of sparks){s.vy+=gravity*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;g.globalAlpha=clamp(s.l/s.m*1.6);g.fillStyle=s.c;g.beginPath();g.arc(Math.round(s.x/GP)*GP+GP/2,Math.round(s.y/GP)*GP+GP/2,GP*.42,0,TAU);g.fill()}
+  g.globalAlpha=1;
+}
+const pop=t=>{const c=look==='flip'?'#ffe11a':LOOKS[look].pal[2];for(let i=0;i<60;i++){const a=i*2.4,v=40+190*hash(i,3);spark(t.x+Math.cos(a)*(t.r||20)*.6*hash(i,7),t.y+Math.sin(a)*(t.r||20)*.6*hash(i,6),Math.cos(a)*v,Math.sin(a)*v-40,.7+hash(i,5)*.9,i%4?c:'#fff')}};
+
+/* a grid of lamps */
+function board(b,P,lab=0,dim='#1c1c1c'){
+  GP=P;const gx=Math.ceil(b.x/P)*P,gy=Math.ceil(b.y/P)*P,C=Math.floor(b.w/P),N=Math.floor((b.h-lab)/P),lit=new Map;
+  return {P,gx,gy,C,N,
+    set(x,y,c){x=Math.round(x);y=Math.round(y);if(x>=0&&y>=0&&x<C&&y<N)c?lit.set(y*C+x,c):lit.delete(y*C+x)},
+    X:x=>gx+x*P,Y:y=>gy+y*P,
+    back(){const k=[C,N,W,H,DPR(),gx,gy,P,dim].join();if(dimCache.k!==k){const c=document.createElement('canvas');c.width=ink.width;c.height=ink.height;const q=c.getContext('2d');q.scale(DPR(),DPR());q.fillStyle=dim;q.beginPath();for(let y=0;y<N;y++)for(let x=0;x<C;x++){const u=gx+x*P+P/2,v=gy+y*P+P/2;q.moveTo(u+P*.32,v);q.arc(u,v,P*.32,0,TAU)}q.fill();dimCache={k,c}}g.drawImage(dimCache.c,0,0,W,H)},
+    flush(){const by={};for(const [i,c] of lit)(by[c]??=[]).push(i);for(const c in by){g.fillStyle=c;g.beginPath();for(const i of by[c]){const x=gx+(i%C)*P+P/2,y=gy+Math.floor(i/C)*P+P/2;g.moveTo(x+P*.42,y);g.arc(x,y,P*.42,0,TAU)}g.fill()}},
+    stamp(k,x0,y0,z,c,{step=0,blink=false,cut=8,eye=null}={}){for(let y=0;y<cut;y++)for(let x=0;x<11;x++){const v=pixel(k,x,y,step,blink);if(v==='.')continue;for(let i=0;i<z;i++)for(let j=0;j<z;j++)this.set(x0+x*z+i,y0+y*z+j,v==='#'?c:eye)}}
+  };
+}
+/* sit widths side by side, sharing whatever is left over */
+function rowOf(A,C,wd,dt,e){const sum=wd.reduce((a,b)=>a+b,0),gap=(C-sum)/A.length;let x=0;A.forEach((t,i)=>{const w=wd[i]+gap,c=x+w/2;t.cx=t.new?c:mix(t.cx??c,c,e(5));t.sw=w;x+=w;t.new=false})}
+const keep=({list,on},n)=>{for(const t of list)if(t.rank>=n)on.delete(t)};
+const alive=s=>s.list.filter(t=>s.on.has(t)).sort((a,c)=>a.i-c.i);
+const box=(t,x,y,w,h,m,c='')=>{t.bx=[x,y,w,h];t.lab=m;t.tc=c;t.x=x+w/2;t.y=y+h/2;t.r=Math.min(w,h)/2};
+const floorBox=(t,B,b,w,top,half)=>box(t,B.X(t.cx)-w*B.P/2,B.Y(top),w*B.P,b.y+b.h-B.Y(top)+2,half?'none':'floor',isHot(t)?'var(--hot)':'');
+
+const CRIT=['.#.#.|#####|#o#o#|#...#','#...#|.###.|#o#o#|.#.#.','..#..|#####|#o#o#|.#.#.'].map(a=>a.split('|'));
+let flipS=null, voxCache=new Map;
+function voxel(k,col,step,blink,c){
+  const key=[k,col,step,blink,c,DPR()].join();let q=voxCache.get(key);if(q)return q;
+  const D=3,h=c*1.12,w=(11+D)*c+4,ht=(11+D)*c*.5+8*h+4,cv=document.createElement('canvas'),d=DPR();cv.width=w*d;cv.height=ht*d;const x=cv.getContext('2d');x.scale(d,d);
+  const top=shade(col,1.25),lf=shade(col,.92),rt=shade(col,.5),ox=D*c+2,oy=8*h+2;
+  const f=(c0,p)=>{x.fillStyle=c0;x.beginPath();p.forEach((q,i)=>i?x.lineTo(...q):x.moveTo(...q));x.closePath();x.fill();x.strokeStyle='rgba(0,0,0,.28)';x.lineWidth=.5;x.stroke()};
+  for(let j=0;j<D;j++)for(let y=7;y>=0;y--)for(let i=0;i<11;i++){const v=pixel(k,i,y,step,blink);if(v==='.')continue;const eye=v==='o'&&j===D-1,z=7-y,X=ox+(i-j)*c,Y=oy+(i+j)*c*.5-z*h;
+    f(eye?'#111':top,[[X,Y-h],[X+c,Y-h+c*.5],[X,Y-h+c],[X-c,Y-h+c*.5]]);f(eye?'#0a0a0a':lf,[[X-c,Y-h+c*.5],[X,Y-h+c],[X,Y+c],[X-c,Y+c*.5]]);f(eye?'#111':rt,[[X+c,Y-h+c*.5],[X,Y-h+c],[X,Y+c],[X+c,Y+c*.5]])}
+  q={cv,w,ht};if(voxCache.size>160)voxCache.clear();voxCache.set(key,q);return q;
+}
+const FIRE=['#ff2d2d','#ff7a1a','#ffd34d'];
+
+const body=(i,x,y,step,blink,mad)=>{const m=Math.min(x,8-x);let v=y===0?m===1+i%3:y===6?(m===(step?1:2)||m===3&&i%2):y===1||y===5?m>=1+(hash(i,y)>.6):hash(i+3,y*9+m)>.25||m>1;
+  if((y===2||y===3)&&m===2)v=blink&&y===2;if(mad&&y===4&&m>2)v=false;return v};
+const dots=(cv,w,h,P,on,c)=>{const d=2;cv.width=w*P*d;cv.height=h*P*d;const x=cv.getContext('2d');x.scale(d,d);x.fillStyle=c;for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(on(i,j)){x.beginPath();x.arc(i*P+P/2,j*P+P/2,P*.44,0,TAU);x.fill()}};
+/* what each process does, acted out in dots inside a w by h box */
+const DIM='#8d8d8d', QM=['.####.','##..##','....##','...##.','..##..','......','..##..'];
+const SCENE={
+  frame(q,w,h){for(let x=0;x<w;x++){q(x,0);q(x,h-1);q(x,4,DIM)}for(let y=0;y<h;y++){q(0,y);q(w-1,y)}q(2,2);q(4,2);q(6,2)},
+  page(q,w,h){this.frame(q,w,h);const o=Math.floor(T*4);for(let y=6;y<h-2;y++){const n=y+o;if(n%3===2)continue;const l=n%12<5?w-6:(w-6)*(.4+.6*hash(Math.floor(n/3),2));for(let x=3;x<3+l;x++)q(x,y,n%12<5&&(x+n)%2?null:DIM)}},
+  wave(q,w,h){this.frame(q,w,h);for(let x=2;x<w-2;x++){const y0=(h+5)/2+Math.sin(x*.28+T*4)*(h-9)*.3;for(let y=Math.ceil(y0);y<h-2;y++)q(x,y,y-y0<1?WHITE:(x+y)%2?DIM:null)}},
+  boss(q,w,h){const cw=Math.floor((w-2)/3),ch=Math.floor((h-2)/2),on=Math.floor(T*2)%6;for(let n=0;n<6;n++){const X=(n%3)*(cw+1),Y=(n>2)*(ch+2),a=n===on||n===(on+2)%6;for(let x=0;x<cw;x++)for(let y=0;y<ch;y++){const e=!x||!y||x===cw-1||y===ch-1||y===2;if(e)q(X+x,Y+y,a?WHITE:'#5a5a5a');else if(a&&y>3&&y<ch-2&&x>1&&x<cw-2&&y%2)q(X+x,Y+y,DIM)}}},
+  net(q,w,h){for(let l=0;l*4+2<h;l++){const d=l%2?1:-1,y=l*4+1;for(let x=0;x<w;x+=3)q(x,y,'#444');for(let n=0;n<3;n++){const X=((d*T*(12+l*3)+n*w/3+l*7)%w+w)%w;for(let k=0;k<4;k++)for(let j=-1;j<2;j++)if(k||!j)q(Math.floor(X)-d*k,y+j,k<2?WHITE:DIM)}}},
+  build(q,w,h){const bw=6,per=Math.floor(w/bw),rows=Math.floor(h/3),n=Math.floor(T*7)%(per*rows+8);for(let i=0;i<Math.min(n,per*rows);i++){const row=Math.floor(i/per),X=(i%per)*bw+(row%2)*2,Y=h-3-row*3;for(let x=0;x<bw-1;x++)for(let y=0;y<2;y++)q(X+x,Y+y,i===n-1?WHITE:DIM)}},
+  type(q,w,h){this.frame(q,w,h);const c=Math.floor(T*9),L=Math.floor((h-8)/3),len=w-12,row=Math.floor(c/len);for(let l=0;l<L;l++){const r0=row-L+1+l,Y=6+l*3,n=l===L-1?c%len:len*(.35+.6*hash(r0,4));q(2,Y);q(3,Y+1);for(let x=0;x<n;x++)if(hash(r0,x)>.22)q(6+x,Y+1,DIM);if(l===L-1&&T*3%1<.6){q(7+n,Y);q(7+n,Y+1);q(8+n,Y);q(8+n,Y+1)}}},
+  chat(q,w,h){const n=Math.floor(T*1.3)%5,bh=5;for(let i=0;i<Math.min(n+1,Math.floor(h/(bh+1)));i++){const l=Math.floor(w*(.45+.25*hash(i,9))),X=i%2?w-l:0,Y=i*(bh+1);for(let x=0;x<l;x++)for(let y=0;y<bh;y++){const e=!x||!y||x===l-1||y===bh-1,k=(!x||x===l-1)&&(!y||y===bh-1);if(e&&!k)q(X+x,Y+y);else if(y===2&&x>1&&x<l-2)q(X+x,Y+y,DIM)}}},
+  draw(q,w,h){const m=(T*.35%1)*1.25,P2=(pts,c)=>pts.forEach((p,i)=>i/pts.length<m&&q(p[0],p[1],c)),a=Math.floor(w*.45),b=h-5,sq=[];for(let x=0;x<a;x++)sq.push([x,0]);for(let y=1;y<b;y++)sq.push([a-1,y]);for(let x=a-2;x>=0;x--)sq.push([x,b-1]);for(let y=b-2;y>0;y--)sq.push([0,y]);
+    const R=Math.min(h/2-1,w*.27),ci=Array.from({length:80},(_,i)=>[w-R-1+Math.cos(i/80*TAU)*R,h/2+Math.sin(i/80*TAU)*R]);P2(sq,DIM);P2(ci,WHITE);const e=ci[Math.min(79,Math.floor(m*80))];if(m<1)for(const [x,y] of [[-1,0],[1,0],[0,-1],[0,1],[-2,0],[2,0],[0,2],[0,-2]])q(e[0]+x,e[1]+y)},
+  plot(q,w,h){for(let y=0;y<h;y++)q(0,y,DIM);for(let x=0;x<w;x++)q(x,h-1,DIM);const n=(T*.2%1)*1.2*w;for(let x=2;x<Math.min(w,n);x++){const y=1+(h-5)*(1-Math.exp(-x/w*3.4))+(hash(x,1)-.5)*3;q(x,y);q(x,y+1)}},
+  music(q,w,h){for(let i=0;i*4+2<w;i++){const l=2+(h-3)*Math.abs(Math.sin(T*(1.6+hash(i,1)*2.4)+i))*(.5+.5*hash(i,2));for(let y=0;y<l;y++)for(let x=0;x<3;x++)q(i*4+x,h-1-y,y>l-2?WHITE:DIM)}},
+  what(q,w,h){const z=Math.max(1,Math.floor(h/8)),X=Math.floor((w-6*z)/2);for(let x=0;x<w;x++)for(let y=0;y<h;y++)if(hash(x+Math.floor(T*4),y)>.93)q(x,y,'#5a5a5a');QM.forEach((l,y)=>[...l].forEach((c,x)=>{if(c==='#')for(let i=0;i<z;i++)for(let j=0;j<z;j++)q(X+x*z+i,y*z+j)}))},
+  beat(q,w,h){const f=x=>{const u=((x-T*14)%22+22)%22;return u<2?-u*4:u<4?-8+(u-2)*7:u<6?6-(u-4)*3:0},k=h/18;let py=null;for(let x=0;x<w;x++){const y=Math.round(h/2+f(x)*k);for(let v=Math.min(y,py??y);v<=Math.max(y,py??y);v++)q(x,v);py=y}}
+};
+const DRAW={
+  columns(s,dt){
+    const b=s.box;if(b.w<500&&!s.half&&!s.small)keep(s,6);const A=alive(s);
+    const creature=(B,t,x0,base,col,z=1,scared=false)=>{const {hop,blink,step}=beat(t),up=isHot(t)||scared?Math.round(hop*2):Math.round(hop*.7);
+      for(let y=0;y<7;y++)for(let x=0;x<9;x++){const v=body(t.i,x,y,step,blink,isHot(t)||scared);if(v)for(let i=0;i<z;i++)for(let j=0;j<z;j++)B.set(x0+x*z+i,base+(y-7)*z+j-up,col)}};
+    const col=t=>isHot(t)?RED:WHITE;
+    if(s.small){const B=board(b,5);A.forEach(t=>{creature(B,t,Math.floor((B.C-9)/2),Math.floor(B.N/2)+5,col(t));box(t,b.x,b.y,b.w,b.h,'none')});B.flush();return}
+    /* whole-Mac bar: one block per app, unlit lamps are what is still free */
+    const O=board({x:26,y:134,w:W-52,h:16},5),u=whole(res,back);let run=0;
+    for(let y=0;y<3;y++)for(let x=0;x<O.C;x++)O.set(x,y,'#262626');
+    const vs=APPS.map(a=>[a,val(a,res,back)]).sort((x,y)=>y[1]-x[1]);
+    vs.forEach(([a,v],n)=>{const from=Math.round(run/u.c*O.C);run+=v;const to=Math.round(run/u.c*O.C),t=pool.get(a.n),hot=t&&(drill?a===drill&&val(a,res,back)/RES[res].lim>.8:isHot(t));
+      const c=hot?RED:drill?(a===drill?WHITE:'#555'):n%2?'#9a9a9a':WHITE;for(let x=from;x<to;x++)for(let y=0;y<3;y++)O.set(x,y,c)});
+    O.flush();
+    const star=meet&&A.find(t=>t.p===meet);
+    if(star){
+      const B=board({...b,w:W<500?120:250},5);B.back();const z=W<500?2:3,w=B.C-(z>2?10:2),x0=Math.floor((B.C-w)/2),top=7*z+5,h=B.N-top-1,grow=still?1:clamp((performance.now()-meetT)/260),ease=(1-grow)*(1-grow),rise=meetDir?0:Math.round(ease*h),slide=Math.round(meetDir*ease*B.C);
+      const no=!!ask,kind=INFO[meet[1]][0];
+      SCENE[kind]((x,y,c=WHITE)=>{x=Math.floor(x);y=Math.floor(y);if(c&&x>=0&&y>=0&&x<w&&y<h)B.set(x0+x+slide,top+1+y+rise,no?'#4a4a4a':c)},w,h);
+      const cx=Math.floor((B.C-9*z)/2)+slide+(no&&!still?Math.round(Math.sin(T*38)):0);creature(B,star,cx,top+rise,no?RED:col(star),z,no);
+      if(no)for(let i=0;i<4;i++){const u=(T*1.6+i*.25)%1,d=i%2?1:-1;B.set(cx+4.5*z+d*(4.5*z+1+u*4),2+u*9,WHITE)}
+      A.forEach(t=>t.bx=undefined);star.x=B.X(cx+4.5*z);star.y=B.Y(top-3*z);star.r=20*z;B.flush();sprites(dt,170);return}
+    const B=board(b,5,s.half&&W<500?0:35);B.back();const cw=B.C/Math.max(A.length,1),N=B.N;
+    A.forEach((t,i)=>{const w=Math.min(13,Math.floor(cw)-2),x0=Math.round(i*cw+(cw-w)/2);t.lv=t.new?0:mix(t.lv||0,Math.sqrt(t.share)*(N-10),s.e(5));t.new=false;
+      const h=Math.max(1,Math.round(t.lv+(t.lv>4?Math.sin(T*5+i)*.6:0))),c=col(t),mid=isHot(t)?'#b01818':'#8d8d8d';
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){const e=y===h-1||x===0||x===w-1;if(e||(x+y+Math.floor(T*(isHot(t)?9:2)))%3===0)B.set(x0+x,N-1-y,e?c:mid)}
+      creature(B,t,x0+Math.floor((w-9)/2),N-h,c);if(isHot(t)&&hash(T,i)>.8)spark(B.X(x0+w*hash(T,3)),B.Y(N-h-6),(hash(T,5)-.5)*90,-60-50*hash(T,8),.8,RED);
+      t.cx=x0+w/2;floorBox(t,B,b,w,N-h-9,s.half&&W<500)});
+    B.flush();sprites(dt,170);
+  },
+};
+function place({on,small}){
+  for(const t of pool.values()){
+    const show=state==='open'&&!small&&on.has(t)&&t.al>.3&&t.bx;t.el.hidden=!show;if(!show)continue;
+    const [x,y,w,h]=t.bx,m=t.lab;t.el.style.cssText=`width:${w}px;height:${h}px;transform:translate(${x}px,${y}px);color:${t.tc||'inherit'};--lw:${t.lw||0}px`;t.el.dataset.m=m;t.el.classList.toggle('big',look==='flip'&&!!t.big);
+    const [b,s]=t.el.querySelectorAll('b,span');b.textContent=m==='none'?'':t.p?t.p[0]:t.a.n;s.textContent=m==='none'||t.p?'':t.val;
+    if(!t.p)t.el.setAttribute('aria-label',`${t.a.n}, ${t.val}. Look inside`);
+  }
+}
+function setLook(k){look=k;root.dataset.look=k;const p=LOOKS[k].pal;['--calm','--active','--hot'].forEach((v,i)=>root.style.setProperty(v,p[i]));
+  sparks=[];for(const t of pool.values()){t.new=true;t.n=t.bx=undefined}$('#about').textContent=LOOKS[k].d;
+  paint()}
+function size(){
+  const d=DPR(); W=Math.min(680,innerWidth-32); H=innerHeight<=780?504:534;
+  ink.width=W*d;ink.height=H*d;ink.style.width=W+'px';ink.style.height=H+'px';
+  $('#cells').style.width=W+'px';for(const t of pool.values())t.new=true;wake();
+}
+
+/* ---------- text and controls ---------- */
+const btn=(t,c,f)=>{const b=document.createElement('button');b.className='b '+c;b.textContent=t;b.onclick=f;return b};
+let actKey='';
+const living=()=>drill.p.filter(x=>back||!dead.has(x[1]));
+const show=p=>{const L=living();meetDir=meet?Math.sign(L.indexOf(p)-L.indexOf(meet)):0;meet=p;ask=null;meetT=performance.now();sparks=[];paint();(meetDir?$('#kin [aria-current]'):$('#home')).focus({preventScroll:true})};
+const leave=()=>{if(meet)meet=null;else drill=null;paint()};
+const askStop=x=>{const from=meet;if(!meet)meetT=performance.now();meet=x;ask={h:`Stop ${x[0]}?`,p:`Part of ${drill.n}, process ${x[1]}`,ok:'Stop',undo:()=>meet=from,
+  f:()=>{meet=null;if(x[0]===drill.n||x[0]==='Browser'){kill(drill);return}const t=pool.get('p'+x[1]);if(t)pop(t);dead.add(x[1])}};paint()};
+function paint(){
+  if(!drill||meet&&!back&&dead.has(meet[1]))meet=null;
+  const j=judge(back), R=RES[j.k], t=top1(res,back), ago=back?`${back} min ago`:'', est=j.k==='pow'?' (estimate)':'';
+  const lim=val(j.a,j.k,back);
+  root.style.setProperty('--heat',j.bad?'var(--hot)':'var(--calm)'); notch.classList.toggle('stressed',j.bad);
+  const [mb,ms,mt]=$('#mini').children;
+  mb.textContent=j.bad?j.a.n:'All calm';
+  ms.textContent=j.bad?`${R.f(lim)} ${j.k==='gpu'||j.k==='cpu'||j.k==='mem'?R.n:R.n.toLowerCase()}${lasted()?` for ${lasted()} minutes`:''}`:'Nothing needs your attention';
+  mt.textContent=j.bad?`Whole Mac: CPU ${RES.cpu.f(total('cpu',back))}, memory ${Math.round(total('mem',back)/.16)}%`:`CPU ${RES.cpu.f(total('cpu',back))}, memory ${Math.round(total('mem',back)/.16)}%`;
+  let h,p;
+  if(ask){h=ask.h;p=ask.p}
+  else if(busy){h=busy.stuck?`${busy.a.n} hasn't closed`:`Asking ${busy.a.n} to close`;p=busy.stuck?'It may be waiting for you to save your work.':'It can still ask you to save your work.'}
+  else if(meet){const live=drill.p.filter(x=>back||!dead.has(x[1])),sum=live.reduce((q,x)=>q+x[2],0)||1;h=meet[0];p=`Part of ${drill.n}, ${RES[res].f(val(drill,res,back)*meet[2]/sum)} ${RES[res].n}`}
+  else if(drill){h=drill.n;p=`${RES[res].f(val(drill,res,back))} ${RES[res].n}${res==='pow'?' (estimate)':''}${ago?', '+ago:''}`}
+  else{
+    h=j.bad?R.say(j.a.n):'All calm'; if(back)h=j.bad?`${ago}, ${h.replace(' is ',' was ')}`:`${ago}, all was calm`;
+    p=j.bad&&j.k===res?`${R.f(lim)}${est}${j.k==='cpu'?' of all CPU':''}${!back&&lasted()?`, for ${lasted()} minutes`:''}`:t.v>0?`${t.a.n} ${back?'used':'uses'} the most ${RES[res].n==='CPU'||RES[res].n==='GPU'?RES[res].n:RES[res].n.toLowerCase()}, at ${RES[res].f(t.v)}`:'';
+  }
+  $('h1').textContent=h;$('header p').textContent=p;
+  /* rebuild buttons only when their meaning changes, so focus survives */
+  const key=[ask?.h,meet?.[1],busy?.a.n,busy?.stuck,drill?.n,j.bad&&j.a.n,!!back,[...ignored],[...dead],[...gone],res].join('|');
+  if(key!==actKey){actKey=key;const A=[];
+    if(ask)A.push(btn('Cancel','',()=>{ask.undo?.();ask=null;paint()}),btn(ask.ok,'bad',()=>{const f=ask.f;ask=null;f();paint()}));
+    else if(busy){if(busy.stuck)A.push(btn('Wait','',()=>{busy=null;paint()}),btn('Force quit','bad',()=>{const a=busy.a;busy=null;ask={h:`Force quit ${a.n}?`,p:'Unsaved work will be lost.',ok:'Force quit',f:()=>kill(a)};paint()}))}
+    else if(meet){const x=meet;if(!back&&INFO[x[1]][3]&&drill.n!=='Loadlings')A.push(btn('Stop','go',()=>askStop(x)))}
+    else if(drill){
+      if(!back&&drill.p&&drill.n!=='Loadlings'){const a=drill,on=ignored.has(a.n);A.push(btn(on?'Stop ignoring':'Ignore','',()=>{on?ignored.delete(a.n):ignored.add(a.n);paint()}),btn('Quit','go',()=>quit(a)))}}
+    else if(!back&&j.bad)A.push(j.a.p?btn(`Quit ${j.a.n}`,'go',()=>quit(j.a)):btn('Why?','',()=>{drill=j.a;paint()}));
+    $('#acts').replaceChildren(...A);
+    const Hm=$('#home');Hm.hidden=!drill||!!ask||!!busy;Hm.setAttribute('aria-label',meet?`Back to ${drill.n}`:'Back to all apps');
+    const K=$('#kin'),kin=meet&&!ask?living():[];K.hidden=kin.length<2;
+    if(!K.hidden){const say=K.firstChild,rest=`${kin.length} in ${drill.n}`;say.textContent=rest;K.setAttribute('aria-label',`Processes in ${drill.n}`);
+      K.lastChild.replaceChildren(...kin.map(x=>{const b=document.createElement('button'),c=document.createElement('canvas'),t=pool.get('p'+x[1]),n=drill.p.indexOf(x),hot=t&&isHot(t);dots(c,9,7,3,(i,j)=>body(n,i,j,0,false,hot),hot?RED:WHITE);
+        b.append(c);b.setAttribute('aria-label',x[0]);if(x===meet)b.setAttribute('aria-current','true');b.onclick=()=>x!==meet&&show(x);b.onpointerenter=b.onfocus=()=>say.textContent=x[0];b.onpointerleave=b.onblur=()=>say.textContent=rest;return b}))}
+    const L=$('#list');L.hidden=!drill||!!meet;const M=$('#meet');M.hidden=!meet;
+    if(meet){const I=INFO[meet[1]],no=!!ask,row=(a,b)=>{const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=a;d.textContent=b;return[t,d]},cap=q=>q[0].toUpperCase()+q.slice(1);
+      M.classList.toggle('no',no);M.classList.remove('in');void M.offsetWidth;M.classList.add('in');
+      M.children[0].textContent=no?`If you stop me, ${I[3]}`:I[1];
+      M.children[1].replaceChildren(...no?[]:[...I[4]?row('What Loadlings can tell',I[4]):[],...I[2]?row('Busy when',I[2]+'.'):[],...I[3]?row('If you stop it',cap(I[3])):[]])}
+    if(drill){ if(!drill.p){const li=document.createElement('li'),q=document.createElement('p');q.textContent='macOS keeps its own processes private, so this figure is an estimate. It usually settles by itself, and Loadlings never offers to quit it.';li.append(q);L.replaceChildren(li)}
+      else L.replaceChildren(...drill.p.filter(x=>back||!dead.has(x[1])).map(x=>{const li=document.createElement('li'),n=document.createElement('span'),s=document.createElement('small'),v=document.createElement('b');
+        const i=document.createElement('button');li.dataset.row=x[1];
+        i.className='info';i.textContent='i';i.setAttribute('aria-label','About '+x[0]);i.onclick=()=>show(x);
+        n.textContent=x[0];s.textContent='Process '+x[1];n.append(i,s);v.dataset.pid=x[1];li.append(n,v);
+        if(!back&&drill.n!=='Loadlings')li.append(btn('Stop','',()=>askStop(x)));
+        return li})) }
+  }
+  if(drill?.p){const live=drill.p.filter(x=>back||!dead.has(x[1])),sum=live.reduce((s,x)=>s+x[2],0)||1,v=val(drill,res,back);
+    for(const x of live){const e=document.querySelector(`[data-pid="${x[1]}"]`);if(e)e.textContent=RES[res].f(v*x[2]/sum)}}
+  for(const b of $('#res').children){const k=b.dataset.k;b.setAttribute('aria-pressed',k===res);b.lastChild.textContent=RES[k].f(total(k,back))}
+  for(const b of $('#states').children)if(b.dataset.s)b.setAttribute('aria-pressed',b.dataset.s===state);
+  for(const b of $('#scen').children)b.setAttribute('aria-pressed',b.dataset.s===scen);
+  $('#all span').textContent=whole(res,back).text;
+  $('#now').textContent=back?'Back to now':'Now';
+  timeline(); wake();
+}
+function timeline(){
+  const cv=$('#time canvas'),w=W-(innerWidth<=620?32:48),h=36,d=DPR(); if(!w)return; cv.width=w*d;cv.height=h*d;
+  const x=cv.getContext('2d');x.scale(d,d);const st=w/61;
+  for(let i=0;i<=60;i++){const m=60-i,t=top1(res,m),q=res==='mem'?clamp((total(res,m)-6)/9):clamp(t.v/RES[res].lim),hh=4+q*28,bw=Math.min(5,st*.55);
+    const pal=LOOKS[look].pal;x.fillStyle=q>.85?pal[2]:q>.35?pal[1]:pal[0];x.globalAlpha=m===back?1:.62;
+    x.beginPath();x.roundRect(i*st+(st-bw)/2,(h-hh)/2,bw,hh,bw/2);x.fill();
+    if(m===back){x.fillStyle='#fff';x.globalAlpha=1;x.beginPath();x.roundRect(i*st+st/2-1,0,2,h,1);x.fill()}}
+  $('#scrub').setAttribute('aria-valuetext',back?back+' minutes ago':'Now');
+}
+function kill(a){gone.add(a.n);drill=busy=null;lastCtx='all';const t=pool.get(a.n);if(t){if(!t.x){t.x=W/2;t.y=H/2;t.r=40}pop(t)}paint()}
+let quitT=0;
+function quit(a){busy={a};paint();clearTimeout(quitT);
+  quitT=setTimeout(()=>{if(busy?.a!==a)return;if(a.n==='Terminal'){busy.stuck=true;paint()}else kill(a)},a.n==='Terminal'?5000:1100)}
+function go(s){
+  clearTimeout(surfT); state=s; notch.dataset.s=s;
+  if(s!=='open'){drill=ask=null;back=0;$('#scrub').value=0} else {const j=judge(0);if(j.bad)res=j.k}
+  $('#mini').tabIndex=s==='peek'||s==='surfacing'?0:-1;
+  if(s==='surfacing')surfT=setTimeout(()=>state==='surfacing'&&go('asleep'),5000);
+  paint();
+}
+function pick(s){scen=s;gone.clear();dead.clear();ignored.clear();busy=ask=drill=null;back=0;$('#scrub').value=0;
+  const j=judge(0);if(state==='open'){if(j.bad)res=j.k;paint()}else{go('asleep');if(j.bad)surfT=setTimeout(()=>state==='asleep'&&go('surfacing'),900)}}
+
+$('#res').innerHTML=RK.map(k=>`<button data-k="${k}">${RES[k].n}<b></b></button>`).join('');
+$('#res').onclick=e=>{const b=e.target.closest('button');if(b){res=b.dataset.k;paint()}};
+$('#scen').innerHTML=Object.entries(SCEN).map(([k,s])=>`<button data-s="${k}">${s.n}</button>`).join('');
+$('#scen').onclick=e=>{const b=e.target.closest('button');if(b)pick(b.dataset.s)};
+$('#states').innerHTML=['asleep','surfacing','peek','open'].map(s=>`<button data-s="${s}">${s[0].toUpperCase()+s.slice(1)}</button>`).join('')+'<button id="ext" aria-pressed="false">No-notch screen</button><button id="calm">Reduce motion</button>';
+$('#states').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s)go(b.dataset.s);
+  if(b.id==='ext')b.setAttribute('aria-pressed',root.classList.toggle('pill'));if(b.id==='calm')setStill(!still)};
+function setStill(v){still=v;root.classList.toggle('still',v);$('#calm').setAttribute('aria-pressed',v);wake()}
+$('#scrub').oninput=e=>{back=-e.target.value;ask?.undo?.();ask=null;paint()};
+$('#now').onclick=()=>{back=0;$('#scrub').value=0;paint()};
+let hov=0;
+notch.onpointerenter=e=>{if(e.pointerType==='mouse'&&state==='asleep')hov=setTimeout(()=>state==='asleep'&&go('peek'),150)};
+notch.onpointerleave=()=>{clearTimeout(hov);if(state==='peek')go('asleep')};
+notch.onclick=()=>{if(state!=='open')go('open')};
+document.onpointerdown=e=>{if(state==='open'&&!notch.contains(e.target)&&!$('#dock').contains(e.target))go('asleep')};
+document.onkeydown=e=>{
+  if(e.key==='Escape'){if(ask){ask.undo?.();ask=null;paint()}else if(meet){meet=null;paint()}else if(drill){drill=null;paint()}else go('asleep')}
+  if(meet&&!ask&&e.target.id!=='scrub'&&/^Arrow(Left|Right)$/.test(e.key)){const L=living(),n=L.indexOf(meet)+(e.key==='ArrowRight'?1:-1);if(L[n])show(L[n])}
+  if(e.key.toLowerCase()==='p'&&!e.metaKey&&!e.ctrlKey)go(state==='open'?'asleep':'open')};
+
+/* ---------- loop: stops completely while asleep ---------- */
+let raf=0,last=0,textT=0,sleepAt=0;
+function frame(now){
+  raf=0; const dt=clamp((now-last)/1000,.001,.033); last=now;
+  if(!still)T+=dt;
+  let info;const d=DPR(),n=still?90:1;
+  for(let i=0;i<n;i++){info=gather(still?.03:dt,still);g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);DRAW[look](info,dt);if(still){sparks=[];if(i>2)break}}
+  place(info);
+  if(now-textT>700&&!still){textT=now;if(state!=='asleep')paint()}
+  if(state!=='asleep')sleepAt=now+900;
+  if(!still&&now<sleepAt)wake();
+}
+function wake(){if(!raf)raf=requestAnimationFrame(frame)}
+const ARROW=['...#...','..##...','.######','#######','.######','..##...','...#...'];dots($('#home canvas'),7,7,4,(x,y)=>ARROW[y][x]==='#',WHITE);$('#home').onclick=leave;
+const clock=()=>$('#clock').textContent=new Date().toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'});
+clock();setInterval(clock,20000);
+setInterval(()=>still&&state!=='asleep'&&paint(),2000);
+addEventListener('resize',()=>{size();paint()});
+setStill(still);size();
+setLook('columns');go('open');
+document.fonts?.ready.then(paint);
+}
+</script>
+</body>
+</html>
