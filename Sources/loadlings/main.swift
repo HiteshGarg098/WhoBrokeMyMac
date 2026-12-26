@@ -53,7 +53,7 @@ let header = pad("", 26) + ["CPU", "Memory", "GPU", "Energy*", "Network", "Disk"
         }
         if explain {
             for p in a.processes {
-                let d = LaunchDetails.read(p.pid, path: p.path), i = Guide.introduce(d, app: a.app, isMain: NSRunningApplication(processIdentifier: p.pid)?.bundleIdentifier == a.app.id)
+                let d = LaunchDetails.read(p.key, path: p.path), i = Guide.introduce(d, app: a.app, isMain: NSRunningApplication(processIdentifier: p.pid)?.bundleIdentifier == a.app.id)
                 print("\(i.title) (\(p.pid)): \(i.says)" + (i.isRecognised ? "" : " " + Guide.facts(d, developer: LaunchDetails.developer(of: p.path))))
             }
             return
@@ -70,6 +70,7 @@ let header = pad("", 26) + ["CPU", "Memory", "GPU", "Energy*", "Network", "Disk"
     for r in Resource.allCases { keep.formUnion(s.ranked(by: r).prefix(4).map(\.app)) }
     for a in s.apps.filter({ keep.contains($0.app) }).sorted(by: { $0.usage.cpu > $1.usage.cpu }) { print(row(a.app.name, a.usage, s.unavailable)) }
     if !s.awake.isEmpty { print("\nKeeping your Mac awake: " + s.awake.map(\.app.name).joined(separator: ", ")) }
+    if !s.claude.isEmpty { print("\nClaude sessions: " + s.claude.map { "\($0.folder) \($0.status)" }.joined(separator: ", ")) }
     print("\nMemory \(formatBytes(s.total.memory)) of \(formatBytes(s.memoryCapacity)), pressure \(s.pressure), swap \(formatBytes(s.swapUsed)). "
         + "\(s.hiddenProcessCount) private processes are estimated under macOS.\n* Energy is an estimate and covers readable processes only.\n")
 }

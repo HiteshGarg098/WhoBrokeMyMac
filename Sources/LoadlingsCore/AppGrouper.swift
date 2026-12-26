@@ -3,8 +3,10 @@ import Foundation
 
 /// Decides which app a process belongs to, so Chrome's helpers count as Chrome and `node` counts as Terminal.
 final class AppGrouper {
-    private struct Key: Hashable { var pid: Int32, started: UInt64 }
-    private var cache: [Key: (app: AppIdentity, path: String)] = [:]
+    /// A process whose parent has closed gets a new parent, and may then belong elsewhere.
+    private struct Key: Hashable { var pid: Int32, started: UInt64, parent: Int32 }
+    private var cache: [Key: (app: AppIdentity, path: String, orphan: Int32?)] = [:]
+    private var phones: [String: String] = [:]
     private var bundles: [String: AppIdentity] = [:]
 
     /// Private macOS function, so it is looked up at run time and may be missing.
@@ -14,16 +16,33 @@ final class AppGrouper {
     }()
 
     func identify(_ p: ProcessCounters) -> (app: AppIdentity, path: String) {
-        let key = Key(pid: p.pid, started: p.started)
+        let r = look(p)
+        return (r.app, r.path)
+    }
+
+    /// The parentless command-line process at the top of this one's family, if that is all there is to it.
+    func orphan(_ p: ProcessCounters) -> Int32? { look(p).orphan }
+
+    private func look(_ p: ProcessCounters) -> (app: AppIdentity, path: String, orphan: Int32?) {
+        let key = Key(pid: p.pid, started: p.started, parent: p.parent)
         if let hit = cache[key] { return hit }
         // The process, then whatever launched it, and so on upwards.
-        var chain = [Self.path(p.pid)], pid = Self.parent(p.pid)
-        while pid > 1, chain.count < 32 { chain.append(Self.path(pid)); pid = Self.parent(pid) }
+        var chain = [Self.path(p.pid)], pids = [p.pid], pid = Self.parent(p.pid)
+        while pid > 1, chain.count < 32 { chain.append(Self.path(pid)); pids.append(pid); pid = Self.parent(pid) }
         let owner = responsible.map { $0(p.pid) } ?? p.pid
         let path = chain[0]
-        let app = Self.app(chain: chain, responsible: owner > 0 && owner != p.pid ? Self.path(owner) : "", bundle: identity)
-        cache[key] = (app, path)
-        return (app, path)
+        var app = Self.app(chain: chain, responsible: owner > 0 && owner != p.pid ? Self.path(owner) : "", bundle: identity)
+        if app.id == "Simulator", let i = chain.firstIndex(where: { $0.hasSuffix("/launchd_sim") }), let phone = phone(pids[i]) { app = phone }
+        let isOrphan = app == .macOS && pid == 1 && chain.allSatisfy { $0.hasPrefix("/bin/") || $0.hasPrefix("/usr/bin/") }
+        cache[key] = (app, path, isOrphan ? pids.last : nil)
+        return cache[key]!
+    }
+
+    private func phone(_ launcher: Int32) -> AppIdentity? {
+        guard let id = Simulators.device(in: LaunchDetails.arguments(launcher)) else { return nil }
+        let name = phones[id] ?? Simulators.name(of: id) ?? "Simulated device"
+        phones[id] = name
+        return AppIdentity(id: Simulators.prefix + id, name: name)
     }
 
     /// Forget processes that have exited.
@@ -34,7 +53,7 @@ final class AppGrouper {
     /// Picks the nearest real app that launched the process, then the one macOS holds responsible, then the tool at the top.
     static func app(chain: [String], responsible: String, bundle identity: (String) -> AppIdentity?) -> AppIdentity {
         if (chain + [responsible]).contains(where: { $0.contains("/CoreSimulator") }) {
-            return AppIdentity(id: "Simulator", name: "Simulator")
+            return AppIdentity(id: "Simulator", name: "Simulator helpers")
         }
         if let bundle = (chain + [responsible]).lazy.compactMap(appBundle).first {
             // Dock, Spotlight and similar live in /System/Library. Finder does too, but people know it as an app.

@@ -59,21 +59,22 @@ struct OpenView: View {
 
     @ViewBuilder private var actions: some View {
         if model.isAwakePage {
+            if model.awake.isOn { Pill("Turn off", .main) { model.awake.stop() } }
         } else if model.ask != nil {
             // The answers sit under the creature's warning, so they can't be mistaken for the button that asked.
         } else if let c = model.closing {
             if c.stage == .stuck {
                 Pill("Wait") { model.dismissClosing() }
-                Pill(c.isApp ? "Force quit" : "Force stop", .danger) { model.askToForce() }
+                if !c.isPhone { Pill(c.isApp ? "Force quit" : "Force stop", .danger) { model.askToForce() } }
             } else if c.stage == .refused { Pill("OK", .main) { model.dismissClosing() } }
         } else if let m = model.meeting {
             if model.canStop(m) { Pill("Stop", .main) { model.askToStop(m) } }
         } else if let app = model.drill {
-            if !AppModel.isProtected(app) || app == .macOS { Pill(model.settings.ignored[app.id] == nil ? "Ignore" : "Stop ignoring") { model.toggleIgnore(app) }.help("Turn alerts about \(app.name) off or on") }
-            if model.canQuit(app) { Pill("Quit", .main) { model.askToQuit(app) } }
+            if !AppModel.isProtected(app) || app == .macOS { Pill(model.isIgnored(app) ? "Stop ignoring" : "Ignore") { model.toggleIgnore(app) }.help("Turn alerts about \(app.name) off or on") }
+            if model.canQuit(app) { Pill(app.simulatedDevice == nil ? "Quit" : "Shut down", .main) { model.askToQuit(app) } }
         } else if model.back == 0 {
             if let c = model.culprit {
-                if model.canQuit(c.app) { Pill("Quit", .main) { model.askToQuit(c.app) }.accessibilityLabel("Quit \(c.app.name)") }
+                if model.canQuit(c.app), c.app.simulatedDevice == nil { Pill("Quit", .main) { model.askToQuit(c.app) }.accessibilityLabel("Quit \(c.app.name)") }
                 else { Pill("Look inside", .main) { model.look(inside: c.app.id) } }
             }
             Button { model.showAwake() } label: {
@@ -94,7 +95,7 @@ struct OpenView: View {
         let sum = max(model.columns.reduce(0) { $0 + $1.value }, .leastNonzeroMagnitude)
         if model.drill != nil {
             // This app first and bright, then everything else in use, dimly.
-            let r = model.resource, scale = Double(d.columns) / model.capacity, mine = model.shownUsage[r], hot = model.culprit?.app == model.drill && model.culprit?.resource == r
+            let r = model.resource, scale = Double(d.columns) / model.capacity, mine = model.shownUsage[r], hot = model.culprit?.app.id == model.drill?.id && model.culprit?.resource == r
             let own = mine * scale >= 0.02 ? max(1, Int((mine * scale).rounded())) : 0
             for x in 0..<min(d.columns, max(own, Int((model.total[r] * scale).rounded()))) { for y in 0..<d.rows { d.set(x, y, x >= own ? Lamp.dim : hot ? Lamp.red : Lamp.lit) } }
             return
@@ -246,6 +247,11 @@ struct MeetView: View {
                     if !who.intro.isRecognised { fact("What Loadlings can tell", model.facts ?? "Checking who made it.") }
                     if let busy = who.intro.busyWhen { fact("Busy when", busy + ".") }
                     if let stop = who.intro.ifStopped { fact("If you stop it", stop.prefix(1).uppercased() + stop.dropFirst()) }
+                    if model.awake.job?.key == who.key, who.key != nil {
+                        HStack(spacing: 8) { Text("Keeping your Mac awake for this.").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white); Pill("Turn off", small: true) { model.awake.stop() } }
+                    } else if model.canWait(for: who) {
+                        Pill("Keep awake until this finishes", small: true) { model.askToWait(for: who) }
+                    }
                 }
                 .padding(.top, 14).padding(.leading, 4)
                 Spacer(minLength: 8)

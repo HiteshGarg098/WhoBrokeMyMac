@@ -49,6 +49,8 @@ final class Settings {
     /// App id to name.
     var ignored: [String: String] { didSet { store.set(ignored, forKey: "ignored"); onChange() } }
     var glowOnly: Bool { didSet { store.set(glowOnly, forKey: "glowOnly"); onChange() } }
+    /// A moment in the notch when a Claude session stops after working for a while.
+    var tellsAboutClaude: Bool { didSet { store.set(tellsAboutClaude, forKey: "tellsAboutClaude") } }
     /// Keep awake keeps the screen on too.
     var awakeScreen: Bool { didSet { store.set(awakeScreen, forKey: "awakeScreen"); onChange() } }
     var screen: ScreenChoice { didSet { store.set(screen.rawValue, forKey: "screen"); onChange() } }
@@ -60,6 +62,7 @@ final class Settings {
         self.store = store
         ignored = store.dictionary(forKey: "ignored") as? [String: String] ?? [:]
         glowOnly = store.bool(forKey: "glowOnly")
+        tellsAboutClaude = store.object(forKey: "tellsAboutClaude") as? Bool ?? true
         awakeScreen = store.bool(forKey: "awakeScreen")
         screen = store.string(forKey: "screen").flatMap(ScreenChoice.init) ?? .active
         shortcut = store.data(forKey: "shortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? .standard
@@ -126,6 +129,7 @@ struct SettingsView: View {
                         LabeledContent("Ignoring \(name)") { Button("Stop ignoring") { settings.ignored[id] = nil }.accessibilityLabel("Stop ignoring \(name)") }
                     }
                 }
+                Toggle("Say when Claude Code finishes or needs you", isOn: $settings.tellsAboutClaude)
             } header: { Text("Alerts") }
             Section {
                 Toggle("Keep the screen on too", isOn: $settings.awakeScreen)

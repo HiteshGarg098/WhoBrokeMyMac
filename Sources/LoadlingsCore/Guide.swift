@@ -17,6 +17,8 @@ public struct Introduction: Sendable, Equatable {
     /// Completes "If you stop me, …". Nil means it must not be stopped from here.
     public var ifStopped: String?
     public var isRecognised = true
+    /// It does one job and then closes, so waiting for it to finish makes sense.
+    public var isJob = false
 
     public init(title: String, scene: Scene, says: String, busyWhen: String? = nil, ifStopped: String? = nil, isRecognised: Bool = true) {
         self.title = title; self.scene = scene; self.says = says; self.busyWhen = busyWhen; self.ifStopped = ifStopped; self.isRecognised = isRecognised
@@ -38,8 +40,33 @@ public enum Guide {
                                       busyWhen: "\(app.name) is starting up or doing a lot at once", ifStopped: "all of \(app.name) closes.")
             : helper(d, name, app) ?? webKit(name, app) ?? runtime(d, name) ?? shell(d, name) ?? tool(name) ?? system(d, name) ?? simulated(d, name, app) ?? Introduction(
                 title: name, scene: .what, says: "Loadlings doesn't recognise me.", ifStopped: "Loadlings can't tell what will happen.", isRecognised: false)
+        if ["node", "bun", "deno"].contains(name), runsOneJob(d.arguments) { i.isJob = true }
+        // Editors keep some git helpers running all day.
+        if name == "git" { i.isJob = d.arguments.dropFirst().contains { ["clone", "fetch", "pull", "push", "gc", "lfs", "checkout", "repack"].contains($0) } }
+        if app.isLeftover, app == LeftoverWatch.identity(d.key, path: d.path) {
+            i.scene = .what; i.isRecognised = true
+            i.says = "I'm still busy, but whatever started me has closed. I may be a leftover."
+            i.busyWhen = "I'm caught in a loop, or doing a job someone left running"
+            i.ifStopped = "my job ends. That's fine, unless you left me running on purpose."
+        }
+        // Only the apps on a simulated phone are safe to stop one by one. The phone's own parts are not.
+        if app.id == "Simulator" || (app.simulatedDevice != nil && !d.path.contains("/Containers/Bundle/Application/")) { i.ifStopped = nil }
         if app == .macOS || app.id == "com.apple.finder" { i.ifStopped = nil }
         return i
+    }
+
+    static let jobs: Set<String> = ["rsync", "tar", "zip", "unzip", "ditto", "curl", "scp", "cp", "sleep", "hdiutil"]
+
+    /// A quick look at the name, before reading how it was launched.
+    static func mayBeJob(_ path: String) -> Bool {
+        let name = toolName(path)
+        return jobs.contains(name) || ["node", "bun", "deno"].contains(name) || tool(name)?.isJob == true
+    }
+
+    /// `npm run build` ends by itself. `npm run dev` doesn't.
+    static func runsOneJob(_ arguments: [String]) -> Bool {
+        let words = arguments.dropFirst().prefix(4).flatMap { $0.split(separator: " ") } + (arguments.first?.split(separator: " ").dropFirst() ?? [])
+        return !words.contains { $0 == "--watch" || $0 == "dev" || $0 == "serve" } && words.contains { ["build", "install", "ci", "test", "export"].contains($0) }
     }
 
     /// Some tools install as ".../claude/versions/2.1.348". Name those after the tool, not the version.
@@ -196,7 +223,9 @@ public enum Guide {
 
     private static func tool(_ name: String) -> Introduction? {
         guard let t = tools[name] else { return nil }
-        return Introduction(title: name, scene: t.1, says: t.0, busyWhen: t.2, ifStopped: t.3)
+        var i = Introduction(title: name, scene: t.1, says: t.0, busyWhen: t.2, ifStopped: t.3)
+        i.isJob = t.1 == .build || name == "git" || name == "ffmpeg"
+        return i
     }
 
     // MARK: macOS
@@ -222,7 +251,9 @@ public enum Guide {
         let places = ["/System/", "/usr/libexec/", "/usr/sbin/", "/usr/bin/", "/bin/", "/sbin/", "/Library/Apple/"]
         guard places.contains(where: d.path.hasPrefix) else { return nil }
         if ["/usr/bin/", "/bin/", "/usr/sbin/", "/sbin/"].contains(where: d.path.hasPrefix) {
-            return Introduction(title: name, scene: .type, says: "I'm a command-line tool that comes with macOS.", ifStopped: "whatever is using me may fail.")
+            var i = Introduction(title: name, scene: .type, says: "I'm a command-line tool that comes with macOS.", ifStopped: "whatever is using me may fail.")
+            i.isJob = jobs.contains(name)
+            return i
         }
         let s = services[name]
         return Introduction(title: name, scene: s?.1 ?? .beat, says: s?.0 ?? "I'm a part of macOS.", busyWhen: s?.2,
@@ -230,12 +261,24 @@ public enum Guide {
     }
 
     private static func simulated(_ d: LaunchDetails, _ name: String, _ app: AppIdentity) -> Introduction? {
-        guard app.id == "Simulator" else { return nil }
+        guard app.id == "Simulator" || app.simulatedDevice != nil else { return nil }
         if d.path.contains("/Containers/Bundle/Application/") {
             return Introduction(title: name, scene: .page, says: "I'm an app running on a simulated device.", busyWhen: "The app is working, or caught in a loop", ifStopped: "that app closes on the simulated device.")
         }
-        return Introduction(title: name, scene: .beat, says: "I'm a part of the iOS Simulator.", busyWhen: "A simulated device is starting up or working hard",
+        return Introduction(title: name, scene: .beat, says: app.simulatedDevice == nil ? "I help run every simulated device." : "I'm a part of this simulated device.", busyWhen: "A simulated device is starting up or working hard",
                             ifStopped: "the simulated device may misbehave until you restart it.")
+    }
+
+    // MARK: Claude Code
+
+    /// What a session says, from its own status.
+    public static func introduce(_ s: ClaudeSession) -> Introduction {
+        let title = "Claude in \(s.folder)"
+        return switch s.status {
+        case .working: Introduction(title: title, scene: .type, says: "I'm working in the \(s.folder) folder.", busyWhen: "I'm using tools or running builds", ifStopped: "this session ends in the middle of its work.")
+        case .idle: Introduction(title: title, scene: .beat, says: "I'm waiting for your next message.", busyWhen: "You give me something to do", ifStopped: "this session closes.")
+        case .waiting: Introduction(title: title, scene: .chat, says: "I've stopped, because I need an answer from you.", busyWhen: "You answer me", ifStopped: "this session closes before its work is done.")
+        }
     }
 
     // MARK: Unknown

@@ -124,6 +124,24 @@ The cup at the top right answers "who is keeping my Mac awake?" and lets you do 
 - **Ends by itself:** when time is up, at 20% battery when unplugged, or if Loadlings quits.
 - **Limit:** closing the lid normally still puts the Mac to sleep, and the page says so.
 
+**Until this finishes.** A process's page offers to keep the Mac awake until that process ends. macOS reports the exit, so nothing polls for it. Tools that do one job and close, such as `xcodebuild`, start at once. Anything else asks first, because it may stay open for days. The battery cut-off still applies.
+
+The Keep awake page lists the jobs running now, newest first, each with its own button, so nobody has to find the process. While on, the page says whether macOS itself lists the request. Afterwards it leaves a receipt with the times and whether the Mac slept, measured from two of macOS's clocks: one stops during sleep and the other doesn't. `scripts/awake-test.py` tests it on a real Mac, with a first round that shows the Mac does sleep on its own.
+
+### 3.6 Simulated phones
+
+Each running simulated phone is its own creature, with its name and totals, and says when no window is open. **Shut down** replaces Quit: after a warning it runs Apple's `simctl shutdown` for that phone only, which keeps its apps and data. Only the apps a person installed on the phone can be stopped one by one. Shared rendering helpers can't be tied to a phone, so they stay together as "Simulator helpers".
+
+### 3.7 Leftovers
+
+A command-line process whose parent has closed, that macOS doesn't list as a background job and that uses at least half a core for a minute, is shown by name, such as "Leftover zsh", instead of under "macOS". It says it *may* be a leftover. Loadlings alerts after five minutes and never stops it by itself.
+
+### 3.8 Claude Code sessions
+
+Each session shows whether it is working, idle or waiting for an answer. When one stops after at least a minute of work, the notch says "Claude is done" or "Claude needs you", with the folder. A message waits for up to a minute behind an alert, then is dropped. It can be turned off in Settings.
+
+The status comes from the file Claude Code keeps for each open session. That file isn't documented, so anything unfamiliar is ignored. Only the process number, status and folder are used.
+
 ## 4. Visual design
 
 **Principle: every visual property means something.** Nothing glows or moves only for decoration.
@@ -179,6 +197,7 @@ The cup at the top right answers "who is keeping my Mac awake?" and lets you do 
 **Manners**
 
 - After surfacing, an app stays quiet for 15 minutes unless it gets much worse.
+- Low memory counts as one problem for the whole Mac. It surfaces once, then again only if it turns critical, or returns after ten minutes of normal pressure. The glow stays red meanwhile. Several simulated phones count together.
 - No readings or alerts while the screen is locked or asleep.
 - No surfacing during full-screen apps. Screen sharing isn't detected yet.
 - "Ignore this app" is available inside any app, for expected loads such as video exports.

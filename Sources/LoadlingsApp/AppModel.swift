@@ -53,9 +53,9 @@ struct ProcessRow: Identifiable, Equatable {
 @MainActor @Observable
 final class AppModel {
     enum Ask: Equatable {
-        case quit(AppIdentity), stop(ProcessRow), forceStop(ProcessRow), forceQuit(AppIdentity)
-        var verb: String { switch self { case .quit: "Quit anyway"; case .stop: "Stop anyway"; case .forceStop: "Force stop"; case .forceQuit: "Force quit" } }
-        var keep: String { switch self { case .quit: "Keep it open"; case .stop: "Keep it running"; case .forceStop, .forceQuit: "Keep waiting" } }
+        case quit(AppIdentity), stop(ProcessRow), forceStop(ProcessRow), forceQuit(AppIdentity), wait(ProcessRow)
+        var verb: String { switch self { case .quit(let a): a.simulatedDevice == nil ? "Quit anyway" : "Shut down"; case .wait: "Keep awake anyway"; case .stop: "Stop anyway"; case .forceStop: "Force stop"; case .forceQuit: "Force quit" } }
+        var keep: String { switch self { case .quit(let a): a.simulatedDevice == nil ? "Keep it open" : "Keep it running"; case .wait: "Not now"; case .stop: "Keep it running"; case .forceStop, .forceQuit: "Keep waiting" } }
     }
     struct Closing: Equatable {
         enum Target: Equatable { case app(AppIdentity), process(ProcessRow) }
@@ -63,9 +63,12 @@ final class AppModel {
         var target: Target
         var stage = Stage.waiting
         var began = Date()
+        var isPhone: Bool { if case .app(let a) = target { a.simulatedDevice != nil } else { false } }
         var isApp: Bool { if case .app = target { true } else { false } }
         var name: String { switch target { case .app(let a): a.name; case .process(let p): p.intro.title } }
     }
+    /// Something worth a moment in the notch that isn't a problem.
+    struct Notice: Equatable { var title: String, detail: String, actor: String }
     struct Burst: Equatable { var id: String, at: Date }
 
     private(set) var state = NotchState.asleep
@@ -78,6 +81,7 @@ final class AppModel {
     var layout: NotchLayout
     let settings: Settings
     let awake = KeepAwake()
+    private(set) var notice: Notice?
     /// The Keep awake page is on show.
     private(set) var isAwakePage = false
 
@@ -101,6 +105,8 @@ final class AppModel {
     @ObservationIgnored var onReading: () -> Void = {}
     @ObservationIgnored var onDone: () -> Void = {}
     @ObservationIgnored private var engine = CulpritEngine()
+    @ObservationIgnored private var claude = ClaudeWatch()
+    @ObservationIgnored private var waitingNotices: [(notice: Notice, at: Date)] = []
     @ObservationIgnored private var order: [String] = []
     @ObservationIgnored private var rowOrder: [String] = []
     @ObservationIgnored private var intros: [ProcessKey: Introduction] = [:]
@@ -112,6 +118,7 @@ final class AppModel {
         self.layout = layout
         self.settings = settings
         worker = Worker { [weak self] s in Task { @MainActor in self?.receive(s) } }
+        awake.onFinish = { [weak self] name in self?.tell(Notice(title: "\(name) finished", detail: self?.stayedAwake ?? "Your Mac can sleep again.", actor: Guide.ownID)) }
     }
 
     func start() { applyRate() }
@@ -123,6 +130,7 @@ final class AppModel {
     func enter(_ new: NotchState) {
         let wasIdle = state == .asleep || state == .surfacing
         state = new
+        if new != .surfacing && new != .peek { notice = nil }
         back = 0; drill = nil; meeting = nil; ask = nil; rows = []; intros = [:]; chosen = nil; isAwakePage = false
         // An old "hasn't closed" is no longer news. The app was probably kept open on purpose.
         if let c = closing, c.stage != .waiting, c.began.timeIntervalSinceNow < -60 { dismissClosing() }
@@ -139,13 +147,41 @@ final class AppModel {
         snapshot = s
         awake.check()
         engine.ignored = Set(settings.ignored.keys)
+        if settings.ignored["Simulator"] != nil { engine.ignored.formUnion(s.apps.map(\.app).filter { $0.simulatedDevice != nil }.map(\.id)) }
+        if let job = awake.job, job.isClaude, s.claude.first(where: { $0.key == job.key })?.status != .working { awake.finish() }
         let surfaced = engine.update(s, at: now, frontmost: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         culprit = engine.current
         isSustained = engine.isSustained
         history.add(s, at: now, culprit: isSustained ? culprit : nil)
         arrange()
+        findJobs()
         onReading()
-        if surfaced != nil { onSurface() }
+        let stopped = claude.update(s.claude, at: now)
+        if let stopped, settings.tellsAboutClaude { waitingNotices.append((Self.notice(stopped), .now)) }
+        if surfaced != nil {
+            if state == .asleep { notice = nil }
+            onSurface()
+        } else { tellNext() }
+    }
+
+    private func tell(_ n: Notice) {
+        waitingNotices.append((n, .now))
+        tellNext()
+    }
+
+    /// One at a time, and only while asleep. A message that has waited over a minute is old news.
+    private func tellNext() {
+        waitingNotices.removeAll { $0.at.timeIntervalSinceNow < -60 }
+        guard state == .asleep, !waitingNotices.isEmpty else { return }
+        notice = waitingNotices.removeFirst().notice
+        onSurface()
+        // Glow-only and full-screen apps keep the notch closed. Don't bring this up later.
+        if state != .surfacing { notice = nil }
+    }
+
+    static func notice(_ s: ClaudeSession) -> Notice {
+        s.status == .waiting ? Notice(title: "Claude needs you", detail: "It has a question in \(s.folder).", actor: "claude-\(s.key.pid)")
+            : Notice(title: "Claude is done", detail: "It has stopped working in \(s.folder).", actor: "claude-\(s.key.pid)")
     }
 
     // MARK: What is on show
@@ -210,7 +246,7 @@ final class AppModel {
             return
         }
         let ranked = app.processes.sorted { ($0.usage[resource], $1.pid) > ($1.usage[resource], $0.pid) }
-        let sum = max(app.usage[resource], .leastNonzeroMagnitude), hotApp = culprit?.app == drill && culprit?.resource == resource
+        let sum = max(app.usage[resource], .leastNonzeroMagnitude), hotApp = culprit?.app.id == drill.id && culprit?.resource == resource
         func hot(_ share: Double, _ i: Int) -> Bool { hotApp && (i == 0 || share > 0.4) }
         func row(_ p: ProcessUsage, _ i: Int) -> ProcessRow {
             let share = p.usage[resource] / sum
@@ -234,9 +270,10 @@ final class AppModel {
     }
 
     private func introduce(_ p: ProcessUsage, _ app: AppIdentity) -> Introduction {
+        if let s = snapshot?.claude.first(where: { $0.key == p.key }) { return Guide.introduce(s) }
         if let known = intros[p.key] { return known }
         let main = NSRunningApplication(processIdentifier: p.pid)?.bundleIdentifier == Self.bundleID(app)
-        let i = Guide.introduce(.read(p.pid, path: p.path), app: app, isMain: main)
+        let i = Guide.introduce(.read(p.key, path: p.path), app: app, isMain: main)
         intros[p.key] = i
         return i
     }
@@ -262,7 +299,7 @@ final class AppModel {
         meeting = r; ask = nil; facts = nil; chosen = nil
         guard !r.intro.isRecognised else { return }
         Task {
-            let text = await Task.detached { Guide.facts(.read(key.pid, path: r.path), developer: LaunchDetails.developer(of: r.path)) }.value
+            let text = await Task.detached { Guide.facts(.read(key, path: r.path), developer: LaunchDetails.developer(of: r.path)) }.value
             if meeting?.id == r.id { facts = text }
         }
     }
@@ -282,13 +319,42 @@ final class AppModel {
 
     // MARK: Keep awake
 
-    func showAwake() { isAwakePage = true; back = 0; chosen = nil }
+    func showAwake() { isAwakePage = true; back = 0; chosen = nil; findJobs() }
+    /// What could be waited for, for the Keep awake page.
+    private(set) var jobs: [RunningJob] = []
+    private func findJobs() { if isAwakePage, let snapshot { jobs = RunningJob.find(in: snapshot) } }
+    func keepAwake(for j: RunningJob) { awake.start(until: KeepAwake.Job(key: j.key, name: j.title), screen: settings.awakeScreen) }
+    /// Short enough for the notch.
+    private var stayedAwake: String? {
+        awake.receipt.map { $0.slept < 1 ? "Your Mac stayed awake for it." : "Your Mac slept for \(RunningJob.length($0.slept)) of it." }
+    }
+    var awakeProof: String {
+        let time = RunningJob.length(-(awake.began?.timeIntervalSinceNow ?? 0))
+        return awake.isConfirmed ? "macOS confirms it. On for \(time)." : "macOS doesn't list this yet. Your Mac may still sleep."
+    }
     func keepAwake(hours: Double?) { awake.start(hours: hours, screen: settings.awakeScreen) }
     var holders: [AwakeHolder] { snapshot?.awake ?? [] }
-    var awakeUntil: String { awake.until.map { "until " + $0.formatted(date: .omitted, time: .shortened) } ?? "until you turn it off" }
+    /// Whether "Keep awake until this finishes" makes sense for a process.
+    func canWait(for r: ProcessRow) -> Bool {
+        guard canStop(r), let drill, !drill.isLeftover, awake.job?.key != r.key else { return false }
+        return session(r).map { $0.status == .working } ?? true
+    }
+    private func session(_ r: ProcessRow) -> ClaudeSession? { snapshot?.claude.first { $0.key == r.key } }
+
+    /// Starts at once for jobs that end by themselves, and asks first about anything that may stay open.
+    func askToWait(for r: ProcessRow) {
+        guard canWait(for: r) else { return }
+        if r.intro.isJob || session(r) != nil { wait(for: r) } else { ask = .wait(r) }
+    }
+    private func wait(for r: ProcessRow) {
+        guard let key = r.key else { return }
+        awake.start(until: KeepAwake.Job(key: key, name: r.intro.title, isClaude: session(r) != nil), screen: settings.awakeScreen)
+    }
+
+    var awakeUntil: String { awake.job.map { "until \($0.name) \($0.isClaude ? "stops working" : "finishes")" } ?? awake.until.map { "until " + $0.formatted(date: .omitted, time: .shortened) } ?? "until you turn it off" }
 
     var awakeSays: String {
-        if awake.isOn { return "I'm keeping your Mac awake \(awake.until == nil ? "until you turn me off" : awakeUntil)." }
+        if awake.isOn { return "I'm keeping your Mac awake \(awake.until == nil && awake.job == nil ? "until you turn me off" : awakeUntil)." }
         return Self.awakeSentence(holders.map(\.app.name))
     }
     static func awakeSentence(_ names: [String]) -> String {
@@ -337,7 +403,23 @@ final class AppModel {
         chosen = ids[min(max(i, 0), ids.count - 1)]
     }
 
-    func toggleIgnore(_ app: AppIdentity) { settings.ignored[app.id] = settings.ignored[app.id] == nil ? app.name : nil }
+    /// "Simulator" covers every phone. It was one group before each phone had its own.
+    func isIgnored(_ app: AppIdentity) -> Bool { settings.ignored[app.id] != nil || (app.simulatedDevice != nil && settings.ignored["Simulator"] != nil) }
+    func toggleIgnore(_ app: AppIdentity) {
+        if isIgnored(app) {
+            settings.ignored[app.id] = nil
+            if app.simulatedDevice != nil { settings.ignored["Simulator"] = nil }
+        } else { settings.ignored[app.id] = app.name }
+    }
+
+    // MARK: Simulated phones
+
+    private static let developerFolder = Simulators.developerFolder(xcode: NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode"))
+    private func launcher(_ app: AppIdentity) -> ProcessKey? { snapshot?.apps.first { $0.app == app }?.processes.first { $0.name == "launchd_sim" }?.key }
+    /// Xcode's two apps that show simulated phones. With neither open, there is no window to see.
+    private var phonesHaveWindows: Bool {
+        ["com.apple.iphonesimulator", "com.apple.dt.Devices"].contains { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+    }
 
     // MARK: Quitting
 
@@ -346,7 +428,7 @@ final class AppModel {
     private static func running(_ app: AppIdentity) -> [NSRunningApplication] {
         isProtected(app) ? [] : NSRunningApplication.runningApplications(withBundleIdentifier: bundleID(app)).filter { $0.processIdentifier != getpid() }
     }
-    func canQuit(_ app: AppIdentity) -> Bool { !Self.running(app).isEmpty }
+    func canQuit(_ app: AppIdentity) -> Bool { app.simulatedDevice == nil ? !Self.running(app).isEmpty : Self.developerFolder != nil && launcher(app) != nil }
     func canStop(_ r: ProcessRow) -> Bool { r.key != nil && r.intro.ifStopped != nil && drill.map(Self.isProtected) == false }
 
     func askToQuit(_ app: AppIdentity) { if canQuit(app) { ask = .quit(app) } }
@@ -354,6 +436,8 @@ final class AppModel {
     /// What the creature says while a question is being asked: who, on what scene, and what would be lost.
     var warning: (id: String, scene: Scene, says: String)? {
         switch ask {
+        case .quit(let a) where a.simulatedDevice != nil: (a.id, .boss, "If you shut me down, the apps running on me close. My installed apps and saved data stay.")
+        case .wait(let r): (r.id, r.intro.scene, "I may stay open for days. Until I close, your Mac won't sleep by itself.")
         case .quit(let a): (a.id, .boss, "If you quit me, all my windows close and anything running in them stops. I might not ask about unsaved work.")
         case .forceQuit(let a): (a.id, .boss, "If you force me to quit, I close at once. Anything you haven't saved is lost.")
         case .stop(let r): (r.id, r.intro.scene, "If you stop me, \(r.intro.ifStopped ?? "")")
@@ -381,6 +465,7 @@ final class AppModel {
             // Stopping an app's main process is quitting the app, so do it the polite way.
             if let drill, r.intro.scene == .boss, canQuit(drill) { close(.app(drill), force: false) } else { close(.process(r), force: false) }
         case .forceStop(let r): close(.process(r), force: true)
+        case .wait(let r): wait(for: r)
         case .forceQuit(let a): close(.app(a), force: true)
         }
     }
@@ -398,6 +483,7 @@ final class AppModel {
     private func close(_ target: Closing.Target, force: Bool) {
         watching?.cancel()
         closing = Closing(target: target)
+        if case .app(let a) = target, let device = a.simulatedDevice { return shutDown(a, device) }
         var apps: [NSRunningApplication] = []
         let accepted: Bool
         switch target {
@@ -427,6 +513,20 @@ final class AppModel {
         }
     }
 
+    private func shutDown(_ app: AppIdentity, _ device: String) {
+        guard let folder = Self.developerFolder, let key = launcher(app) else { closing?.stage = .refused; return }
+        watching = Task { [weak self] in
+            async let accepted = Task.detached { Simulators.shutDown(device, developerFolder: folder) }.value
+            let start = Date()
+            while ProcessControl.isRunning(key), Date().timeIntervalSince(start) < 30 {
+                try? await Task.sleep(for: .milliseconds(200))
+                if Task.isCancelled { return }
+            }
+            guard let self, !Task.isCancelled else { return }
+            if !ProcessControl.isRunning(key) { finished(.app(app)) } else { let ok = await accepted; if !Task.isCancelled { closing?.stage = ok ? .stuck : .refused } }
+        }
+    }
+
     private func finished(_ target: Closing.Target) {
         closing = nil; ask = nil; meeting = nil; chosen = nil
         switch target {
@@ -449,13 +549,22 @@ final class AppModel {
         switch ask {
         case .quit(let a):
             let n = snapshot?.apps.first { $0.app == a }?.processes.count ?? 0
+            if a.simulatedDevice != nil { return (a.name, "Frees about \(formatBytes(snapshot?.apps.first { $0.app == a }?.usage.memory ?? 0)) of memory.") }
             return (a.name, n > 1 ? "\(n) processes will close." : "1 process will close.")
         case .stop(let r): return (r.intro.title, "Part of \(drill?.name ?? "an app"), process \(r.key?.pid ?? 0)")
         case .forceStop(let r): return (r.intro.title, "It ends at once. Unsaved work will be lost.")
+        case .wait(let r): return (r.intro.title, "This may never finish by itself.")
         case .forceQuit(let a): return (a.name, "Unsaved work will be lost.")
         case nil: break
         }
         if let c = closing {
+            if case .app(let a) = c.target, a.simulatedDevice != nil {
+                return switch c.stage {
+                case .waiting: ("Shutting down \(c.name)", "This can take a few seconds.")
+                case .stuck: ("\(c.name) hasn't shut down", "Try again, or shut it down from Xcode.")
+                case .refused: ("Couldn't shut down \(c.name)", "Apple's simulator tool didn't allow it.")
+                }
+            }
             if case .app = c.target {
                 return switch c.stage {
                 case .waiting: ("Asking \(c.name) to close", "It can still ask you to save your work.")
@@ -472,14 +581,21 @@ final class AppModel {
         if let m = meeting { return (m.intro.title, "Part of \(drill?.name ?? "an app"), \(resource.format(m.value)) \(resource.title)") }
         if let drill {
             let n = (snapshot?.apps.first { $0.app == drill }?.processes.count ?? 0) + (drill == .macOS ? snapshot?.hiddenProcessCount ?? 0 : 0)
-            return (drill.name, (n == 1 ? "1 process" : "\(n) processes") + (settings.ignored[drill.id] == nil ? "" : ". Alerts are off"))
+            return (drill.name, (n == 1 ? "1 process" : "\(n) processes") + (drill.simulatedDevice != nil && !phonesHaveWindows ? ", with no window open" : claudeCount) + (isIgnored(drill) ? ". Alerts are off" : ""))
         }
         if back > 0 {
             guard let past else { return ("No readings", "Loadlings wasn't watching \(back) min ago.") }
             guard let c = past.culprit else { return ("All was calm", "\(back) min ago") }
-            return (Self.headline(c).replacingOccurrences(of: " is ", with: " was "), "\(back) min ago")
+            return (Self.headline(c).replacingOccurrences(of: " is ", with: " was ").replacingOccurrences(of: " are ", with: " were "), "\(back) min ago")
         }
         return (headline, detail)
+    }
+
+    /// How many of the sessions in this app are working.
+    private var claudeCount: String {
+        let keys = Set(rows.compactMap(\.key)), here = snapshot?.claude.filter { keys.contains($0.key) } ?? []
+        let waiting = here.count { $0.status == .waiting }
+        return here.isEmpty ? "" : ". Claude: \(here.count { $0.status == .working }) working, \(here.count { $0.status == .idle }) idle" + (waiting == 0 ? "" : ", \(waiting) waiting for you")
     }
 
     var headline: String {
@@ -488,9 +604,10 @@ final class AppModel {
     }
 
     private static func headline(_ c: Culprit) -> String {
+        if c.app.isLeftover { return "\(c.app.name) is still busy" }
         return switch c.resource {
         case .cpu: "\(c.app.name) is using the most CPU"
-        case .memory: "\(c.app.name) is filling your memory"
+        case .memory: "\(c.app.name) \(c.app.name == CulpritEngine.phones ? "are" : "is") filling your memory"
         case .gpu: "\(c.app.name) is working your GPU hard"
         case .disk: "\(c.app.name) is keeping your disk busy"
         case .energy: "\(c.app.name) is draining your battery"
@@ -503,7 +620,7 @@ final class AppModel {
         let time = c.duration < 5 ? "just now" : "for \(formatDuration(c.duration))"
         return switch c.resource {
         case .cpu, .gpu: "\(c.resource.format(c.value)) of all \(c.resource.title), \(time)"
-        case .memory: "\(formatBytes(c.value)) used. " + (c.duration < 5 ? "Your Mac is running low" : "Your Mac has been low \(time)")
+        case .memory: "Memory is low. \(formatBytes(c.value)) used"
         default: "\(c.resource.format(c.value)), \(time)"
         }
     }

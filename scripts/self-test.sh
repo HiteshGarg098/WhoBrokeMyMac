@@ -35,6 +35,9 @@ S
   swiftc "$OUT/$NAME.swift" -o "$A/MacOS/$NAME"
   printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.loadlings.test.%s</string><key>CFBundleName</key><string>%s</string><key>CFBundleExecutable</key><string>%s</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>' "$NAME" "$NAME" "$NAME" > "$A/Info.plist"
 done
+# A long job for the Keep awake page to list.
+sleep 200 & JOB=$!
+trap 'kill $JOB 2>/dev/null || true' EXIT
 CODE=0
 build/Loadlings.app/Contents/MacOS/Loadlings --self-test "$OUT" "$@" || CODE=$?
 # An interrupted run can leave the throwaway apps open. Their helpers end with them.

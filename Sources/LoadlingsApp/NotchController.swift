@@ -117,7 +117,7 @@ final class NotchController {
         pending?.cancel()
         let old = model.state
         guard new != old else { return }
-        log("\(old) -> \(new)")
+        log("\(old) -> \(new)" + (model.notice.map { ": \($0.title). \($0.detail)" } ?? ""))
         // Grow the window first and shrink it last, so the shape always has room to animate.
         shrink?.cancel()
         panel.setFrame(panel.frame.union(model.layout.frame(new)), display: true)

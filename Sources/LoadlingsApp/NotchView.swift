@@ -127,15 +127,15 @@ struct MiniView: View {
     @State private var stage = Stage()
 
     var body: some View {
-        let hot = model.culprit != nil
+        let hot = model.culprit != nil && model.notice == nil
         HStack(alignment: .top, spacing: 16) {
             DotDisplay(rate: still ? 0 : 20) { d, dt in
-                stage.mini(&d, Actor(id: model.culprit?.app.id ?? "loadlings", share: 1, isHot: hot, activity: 0.1), dt)
+                stage.mini(&d, Actor(id: model.notice?.actor ?? model.culprit?.app.id ?? "loadlings", share: 1, isHot: hot, activity: 0.1), dt)
             }
             .frame(width: 60, height: 50)
             VStack(alignment: .leading, spacing: 3) {
-                Text(model.culprit?.app.name ?? model.headline).font(.dots(24)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.white)
-                Text(model.detail).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                Text(model.notice?.title ?? model.culprit?.app.name ?? model.headline).font(.dots(24)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.white)
+                Text(model.notice?.detail ?? model.detail).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1)
                 if model.state == .peek {
                     Text(model.overall).font(.system(size: 12)).foregroundStyle(Palette.soft).padding(.top, 3)
                 }

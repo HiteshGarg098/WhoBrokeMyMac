@@ -8,16 +8,17 @@ public struct LaunchDetails: Sendable {
     public var arguments: [String]
     public var folder: String
     public var parentPath: String
+    public var key: ProcessKey
 
-    public init(path: String, arguments: [String] = [], folder: String = "", parentPath: String = "") {
-        self.path = path; self.arguments = arguments; self.folder = folder; self.parentPath = parentPath
+    public init(path: String, arguments: [String] = [], folder: String = "", parentPath: String = "", key: ProcessKey = ProcessKey(pid: 0, started: 0)) {
+        self.path = path; self.arguments = arguments; self.folder = folder; self.parentPath = parentPath; self.key = key
     }
 
-    public static func read(_ pid: Int32, path: String) -> LaunchDetails {
-        LaunchDetails(path: path, arguments: arguments(pid), folder: folder(pid), parentPath: AppGrouper.path(AppGrouper.parent(pid)))
+    public static func read(_ key: ProcessKey, path: String) -> LaunchDetails {
+        LaunchDetails(path: path, arguments: arguments(key.pid), folder: folder(key.pid), parentPath: AppGrouper.path(AppGrouper.parent(key.pid)), key: key)
     }
 
-    private static func arguments(_ pid: Int32) -> [String] {
+    static func arguments(_ pid: Int32) -> [String] {
         var mib = [CTL_KERN, KERN_PROCARGS2, pid], size = 0
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 4 else { return [] }
         var buf = [UInt8](repeating: 0, count: size)
@@ -83,6 +84,13 @@ public enum ProcessControl {
         var b = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         return proc_pidinfo(k.pid, PROC_PIDTBSDINFO, 0, &b, size) != size || b.pbi_status != UInt32(SZOMB)
+    }
+
+    /// The full identity of a running process, so that a reused number can't be mistaken for it.
+    public static func key(_ pid: Int32) -> ProcessKey? {
+        var u = rusage_info_v0()
+        let ok = withUnsafeMutablePointer(to: &u) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V0, $0) } }
+        return ok == 0 ? ProcessKey(pid: pid, started: u.ri_proc_start_abstime) : nil
     }
 
     /// A waiting shell ignores the usual request to stop. It does end when hung up on, which is what closing its terminal tab does.

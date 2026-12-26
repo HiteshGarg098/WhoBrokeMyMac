@@ -89,7 +89,7 @@ private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-6 }
     ("/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder", "Finder"),
     ("/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock", "macOS"),
     ("/usr/libexec/secd", "macOS"), ("", "macOS"),
-    ("/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/XPCServices/SimulatorTrampoline.xpc/Contents/MacOS/SimulatorTrampoline", "Simulator"),
+    ("/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/XPCServices/SimulatorTrampoline.xpc/Contents/MacOS/SimulatorTrampoline", "Simulator helpers"),
     ("/Users/me/.local/share/claude/versions/2.1.348", "claude"),
     ("/opt/homebrew/opt/postgresql/bin/postgres", "postgres"),
 ])
@@ -287,6 +287,94 @@ func chromeHelpersSayWhatTheyAreFor(arguments: [String], title: String) {
     #expect(h.moment(minutesAgo: 66, at: 4000) == nil && h.peak(.cpu) == 0.1)
 }
 
+// MARK: Phones, leftovers and Claude
+
+@Test func findsThePhoneInItsLaunchArguments() {
+    let id = "01234567-89AB-CDEF-0123-456789ABCDEF"
+    #expect(Simulators.device(in: ["launchd_sim", "/Users/x/Library/Developer/CoreSimulator/Devices/\(id)/data/var/run/launchd_bootstrap.plist"]) == id)
+    #expect(Simulators.device(in: ["launchd_sim", "/CoreSimulator/Devices/short"]) == nil && Simulators.device(in: []) == nil)
+}
+@Test func onlyAppsOnAPhoneCanBeStopped() {
+    let phone = AppIdentity(id: "sim:X", name: "iPhone")
+    #expect(phone.simulatedDevice == "X" && AppIdentity.macOS.simulatedDevice == nil)
+    #expect(Guide.introduce(LaunchDetails(path: "/r/CoreSimulator/SpringBoard"), app: phone, isMain: false).ifStopped == nil)
+    #expect(Guide.introduce(LaunchDetails(path: "/d/data/Containers/Bundle/Application/1/My.app/My"), app: phone, isMain: false).ifStopped != nil)
+}
+@Test func namesOnlyLeftoversThatStayBusy() {
+    var w = LeftoverWatch()
+    let busy = ProcessKey(pid: 5, started: 1), idle = ProcessKey(pid: 6, started: 1), job = ProcessKey(pid: 7, started: 1)
+    var asked: [Int32] = []
+    func step(_ t: Double, _ c: [ProcessKey: Double]) { w.update(c, at: t) { asked.append($0); return $0 == 7 } }
+    step(0, [busy: 1, idle: 0.01, job: 1]); step(59, [busy: 1, idle: 0.01, job: 1])
+    #expect(w.found.isEmpty && asked.isEmpty)
+    step(60, [busy: 1, idle: 0.01, job: 1]); step(65, [busy: 1, idle: 0.01, job: 1])
+    #expect(w.found == [busy] && asked.sorted() == [5, 7])
+    step(70, [busy: 0.1]); #expect(w.found == [busy])
+    step(75, [:]); #expect(w.found.isEmpty)
+    step(80, [idle: 1]); step(100, [idle: 0]); step(141, [idle: 1]); #expect(w.found.isEmpty)
+}
+@Test func aLeftoverSpeaksForItself() {
+    let key = ProcessKey(pid: 5, started: 9), app = LeftoverWatch.identity(key, path: "/bin/zsh")
+    let i = Guide.introduce(LaunchDetails(path: "/bin/zsh", arguments: ["zsh", "-c", "x"], key: key), app: app, isMain: false)
+    #expect(app.name == "Leftover zsh" && app.isLeftover && i.says.contains("may be a leftover") && i.ifStopped != nil)
+}
+@Test func aBusyLeftoverSurfacesAfterFiveMinutes() {
+    let app = LeftoverWatch.identity(ProcessKey(pid: 5, started: 9), path: "/bin/zsh")
+    var used = Usage(); let share = 1.0 / Double(ProcessInfo.processInfo.processorCount)
+    used.cpu = share
+    let s = Snapshot(seconds: 5, total: used, memoryCapacity: 1, pressure: .normal, swapUsed: 0,
+                     apps: [AppUsage(app: app, usage: used, processes: [])], hiddenProcessCount: 0, unavailable: [])
+    var e = CulpritEngine()
+    for t in stride(from: 0.0, to: 300, by: 5) { #expect(e.update(s, at: t) == nil) }
+    #expect(e.update(s, at: 300)?.app == app)
+}
+@Test func lowMemoryAlertsOnceWhenTheBiggestAppChanges() {
+    func s(_ a: Double, _ b: Double) -> Snapshot {
+        func app(_ n: String, _ m: Double) -> AppUsage { var u = Usage(); u.memory = m; return AppUsage(app: AppIdentity(id: n, name: n), usage: u, processes: []) }
+        return Snapshot(seconds: 5, total: Usage(), memoryCapacity: 1, pressure: .warning, swapUsed: 0, apps: [app("A", a), app("B", b)], hiddenProcessCount: 0, unavailable: [])
+    }
+    var e = CulpritEngine(), alerts = 0
+    for t in stride(from: 0.0, through: 300, by: 5) where e.update(Int(t / 5) % 2 == 0 ? s(100, 90) : s(90, 100), at: t) != nil { alerts += 1 }
+    #expect(alerts == 1)
+}
+@Test func lowMemoryIsMentionedOncePerProblem() {
+    var e = CulpritEngine()
+    #expect(interruptions(&e, reading("a", memory: 9, pressure: .warning), from: 0, to: 7200) == [60])
+    // A short dip isn't a recovery.
+    #expect(interruptions(&e, reading("a", memory: 9), from: 7205, to: 7500).isEmpty)
+    #expect(interruptions(&e, reading("a", memory: 9, pressure: .warning), from: 7505, to: 9000).isEmpty)
+    #expect(interruptions(&e, reading("a", memory: 9, pressure: .critical), from: 9005, to: 9100) == [9005])
+    #expect(interruptions(&e, reading("a", memory: 9), from: 9105, to: 9800).isEmpty)
+    #expect(interruptions(&e, reading("a", memory: 9, pressure: .warning), from: 9805, to: 9900) == [9865])
+}
+@Test func phonesTakeTheBlameTogether() {
+    func s(_ list: [(String, Double)]) -> Snapshot {
+        Snapshot(seconds: 5, total: Usage(), memoryCapacity: 100, pressure: .critical, swapUsed: 0, apps: list.map { n, m in
+            var u = Usage(); u.memory = m; return AppUsage(app: AppIdentity(id: n, name: n), usage: u, processes: [])
+        }, hiddenProcessCount: 0, unavailable: [])
+    }
+    var a = CulpritEngine(), b = CulpritEngine(), c = CulpritEngine()
+    let both = a.update(s([("Chrome", 38), ("sim:A", 25), ("sim:B", 28)]), at: 0)
+    #expect(both?.app.name == CulpritEngine.phones && both?.app.id == "sim:B" && both?.value == 53)
+    #expect(b.update(s([("Chrome", 60), ("sim:A", 25), ("sim:B", 28)]), at: 0)?.app.name == "Chrome")
+    #expect(c.update(s([("Chrome", 20), ("sim:A", 25)]), at: 0)?.app.name == "sim:A")
+}
+@Test func readsAClaudeSessionsStatus() {
+    let key = ProcessKey(pid: 12, started: 3)
+    func read(_ s: String) -> ClaudeSession? { ClaudeReader.parse(Data(s.utf8), key: key) }
+    #expect(read(#"{"pid":12,"status":"busy","cwd":"/a/My App","more":[1]}"#) == ClaudeSession(key: key, folder: "My App", status: .working))
+    #expect(read(#"{"pid":12,"status":"waiting","cwd":"/"}"#)?.status == .waiting)
+    #expect(read(#"{"pid":13,"status":"busy","cwd":"/a"}"#) == nil && read(#"{"pid":12,"status":"new","cwd":"/a"}"#) == nil && read("{") == nil)
+}
+@MainActor @Test func mentionsClaudeOnlyAfterRealWork() {
+    let key = ProcessKey(pid: 12, started: 3)
+    func s(_ x: ClaudeSession.Status) -> [ClaudeSession] { [ClaudeSession(key: key, folder: "App", status: x)] }
+    var w = ClaudeWatch()
+    #expect(w.update(s(.idle), at: 0) == nil && w.update(s(.working), at: 1) == nil && w.update(s(.idle), at: 30) == nil)
+    #expect(w.update(s(.working), at: 40) == nil && w.update(s(.waiting), at: 100)?.status == .waiting && w.update(s(.waiting), at: 105) == nil)
+    #expect(AppModel.notice(s(.waiting)[0]).title == "Claude needs you" && AppModel.notice(s(.idle)[0]).detail.contains("App"))
+}
+
 // MARK: Keep awake
 
 @Test func namesWhoIsKeepingTheMacAwake() {
@@ -300,6 +388,26 @@ func chromeHelpersSayWhatTheyAreFor(arguments: [String], title: String) {
         4: [a("PreventUserIdleSystemSleep"), a("PreventUserIdleDisplaySleep")], 5: [a("PreventUserIdleSystemSleep", level: 0)],
     ])
     #expect(r == [30: false, 4: true])
+}
+@Test func knowsWhichJobsEnd() {
+    #expect(Guide.mayBeJob("/usr/bin/xcodebuild") && Guide.mayBeJob("/bin/sleep") && !Guide.mayBeJob("/bin/zsh") && !Guide.mayBeJob("/x/claude"))
+    #expect(Guide.runsOneJob(["npm run build"]) && Guide.runsOneJob(["node", "/x/next", "build"]))
+    #expect(!Guide.runsOneJob(["npm run dev"]) && !Guide.runsOneJob(["node", "server.js"]) && !Guide.runsOneJob(["node", "vite", "build", "--watch"]) && !Guide.runsOneJob([]))
+}
+@Test func gitHelpersAreNotJobs() {
+    func isJob(_ a: String...) -> Bool { Guide.introduce(LaunchDetails(path: "/usr/bin/git", arguments: ["git"] + a), app: AppIdentity(id: "h", name: "herdr"), isMain: false).isJob }
+    #expect(isJob("clone", "x") && isJob("-C", "/a", "fetch") && !isJob("fsmonitor--daemon", "run") && !isJob("cat-file", "--batch"))
+}
+@Test func waitsForTheOutermostJob() {
+    let parents: [Int32: Int32] = [30: 20, 20: 10, 10: 1]
+    #expect(RunningJob.hasAncestor(30, in: [10, 30]) { parents[$0] ?? 0 } && !RunningJob.hasAncestor(10, in: [10, 30]) { parents[$0] ?? 0 })
+    let j = RunningJob(key: ProcessKey(pid: 1, started: 1), title: "sleep", app: AppIdentity(id: "h", name: "herdr"), folder: "the Pulse folder", seconds: 200)
+    #expect(j.detail == "herdr, the Pulse folder, 3 min" && RunningJob.length(3900) == "1 h 5 min")
+}
+@MainActor @Test func theReceiptAdmitsSleep() {
+    let r = KeepAwake.Receipt(from: .now, to: .now + 600, slept: 0.1, why: "sleep finished.")
+    #expect(r.sentence.contains("didn't sleep. sleep finished."))
+    #expect(KeepAwake.Receipt(from: .now, to: .now + 600, slept: 180, why: "").sentence.contains("slept for 3 min of that."))
 }
 @MainActor @Test func keepAwakeWords() {
     #expect(AppModel.awakeSentence(["Chrome"]) == "Chrome is keeping your Mac awake.")

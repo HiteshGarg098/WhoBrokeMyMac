@@ -4,7 +4,7 @@ A Mac app that lives in the notch and names the app slowing your Mac down.
 
 Every app is a loadling: a small dot-matrix creature standing on a column that grows with its share of your CPU, memory, GPU, energy, network or disk. The notch stays quiet until an app strains the Mac for long enough to matter.
 
-Click a creature to look inside its app. Each process introduces itself, says what happens if you stop it, and can be stopped there. You can also quit the app, after a warning, or drag back through the last hour.
+Click a creature to look inside its app. Each process introduces itself, says what happens if you stop it, and can be stopped there. You can also quit the app or shut down a simulated phone, after a warning, or drag back through the last hour.
 
 This is an early version with no ready-made download yet. [PRD.md](PRD.md) describes the full plan.
 
@@ -24,7 +24,7 @@ open build/Loadlings.app
 
 - Hover over the notch to peek, and click it or press Control-Option-L to open it.
 - Click a creature to look inside its app, and a process's **i** to meet it.
-- Click the cup to see which apps are keeping your Mac awake, or to keep it awake yourself for a while.
+- Click the cup to see which apps are keeping your Mac awake, or to keep it awake yourself for a while. It lists the jobs running now, such as builds, and can stay awake until one finishes. Afterwards it says whether your Mac slept.
 - Press Escape to go back one step, or click elsewhere to close.
 - Right-click the notch for Settings and Quit. Settings has open at login, the shortcut, which screen to use and how alerts behave.
 
@@ -57,11 +57,18 @@ scripts/self-test.sh /tmp/loadlings
 
 The last command opens the real window, checks each state and saves pictures to the folder you name. It makes three small throwaway apps there to practise quitting on, one of which briefly shows a save question, and touches no other app. Add `--virtual-notch` to test the pill. Quit Loadlings first.
 
+To check that Keep awake works on your Mac, run these from your own terminal with Loadlings open. The first shows that your Mac sleeps without it, and the second that it stays awake for a 10-minute job. Both turn the screen off and change no settings.
+
+```sh
+scripts/awake-test.py a
+scripts/awake-test.py b
+```
+
 ## Privacy
 
-Loadlings makes no network requests and saves no usage data. The last hour is held in memory only. It reads the arguments a process was started with, never its environment, and shows only the parts it recognises. It needs no admin rights, so it groups the processes macOS keeps private under "macOS" and estimates their use.
+Loadlings makes no network requests and saves no usage data. The last hour is held in memory only. To say when Claude Code finishes or needs you, it reads the status and folder of each open session, never the conversation. You can turn those messages off in Settings. It reads the arguments a process was started with, never its environment, and shows only the parts it recognises. It needs no admin rights, so it groups the processes macOS keeps private under "macOS" and estimates their use.
 
-GPU readings and app grouping rely on undocumented parts of macOS, and an update could break them.
+GPU readings and app grouping rely on undocumented parts of macOS, and the Claude Code messages on an undocumented file. An update could break them.
 
 ## Licence
 

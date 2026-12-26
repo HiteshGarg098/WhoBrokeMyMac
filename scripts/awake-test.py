@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Does Keep awake really keep this Mac awake? Two rounds, run from your own terminal:
+
+    scripts/awake-test.py a     Loadlings off. The Mac should go to sleep.
+    scripts/awake-test.py b     Loadlings waits for a 10-minute job. The Mac should sleep only after it.
+
+Leave the Mac alone, with the lid open, once the screen goes dark. The script changes no settings.
+"""
+import json, os, re, subprocess, sys, tempfile, time
+
+NOTES = os.path.join(tempfile.gettempdir(), "loadlings-awake-test.json")
+DISPLAY = "Prevent sleep while display is on"
+KINDS = ("PreventUserIdleSystemSleep", "PreventSystemSleep", "PreventUserIdleDisplaySleep", "NoIdleSleepAssertion", "NoDisplaySleepAssertion")
+
+
+def asleep():
+    """Seconds spent asleep since the Mac started. One of these clocks stops during sleep, the other doesn't."""
+    return time.clock_gettime(time.CLOCK_MONOTONIC_RAW) - time.clock_gettime(time.CLOCK_UPTIME_RAW)
+
+
+def parse(text):
+    """(Loadlings is holding, the screen is on, everything else that is holding)"""
+    ours, screen, others = False, False, set()
+    for line in text.splitlines():
+        m = re.match(r'\s*pid \d+\((.+?)\): \[\w+\] \S+ (\w+) named: "(.*)"', line)
+        if not m or m[2] not in KINDS:
+            continue
+        if m[1] == "powerd":
+            screen = screen or DISPLAY in m[3]
+        elif m[1] == "Loadlings":
+            ours = True
+        else:
+            others.add(m[1])
+    return ours, screen, others
+
+
+def holding():
+    return parse(subprocess.run(["pmset", "-g", "assertions"], capture_output=True, text=True).stdout)
+
+
+def clock(t):
+    return time.strftime("%H:%M:%S", time.localtime(t))
+
+
+def span(s):
+    return f"{int(s // 60)} min {int(s % 60)} s" if s >= 60 else f"{int(s)} s"
+
+
+def wait_until_clear():
+    said, clear = None, 0
+    while clear < 3:
+        ours, _, others = holding()
+        names = sorted(others) + (["Loadlings"] if ours else [])
+        clear = 0 if names else clear + 1
+        if names and names != said:
+            print("Waiting, because these are keeping your Mac awake:", ", ".join(names))
+            said = names
+        time.sleep(2)
+
+
+def screen_off():
+    for n in range(5, 0, -1):
+        print(f"\rTake your hands off. The screen turns off in {n} ", end="", flush=True)
+        time.sleep(1)
+    print()
+    subprocess.run(["pmset", "displaysleepnow"], check=True)
+
+
+def watch(stop, limit):
+    """Samples until stop(slept) is true or the limit passes. Returns the start, the sleeps and the samples."""
+    start, last, sleeps, samples, checked = time.time(), asleep(), [], [], 0
+    while time.time() - start < limit:
+        time.sleep(1)
+        now, total = time.time(), asleep()
+        if total - last > 2:
+            sleeps.append((now - (total - last), total - last))
+        last = total
+        if now - checked >= 3:
+            samples.append((now, *holding()))
+            checked = now
+        if stop(bool(sleeps)):
+            break
+    return start, sleeps, samples
+
+
+def longest_alone(samples):
+    """The longest stretch in which Loadlings was the only thing keeping the Mac awake, screen included."""
+    best, since = 0, None
+    for t, ours, screen, others in samples:
+        if ours and not screen and not others:
+            since = since or t
+            best = max(best, t - since)
+        else:
+            since = None
+    return best
+
+
+def judge(job_end, sleeps, samples, delay):
+    """Pass, fail or unclear, and why. `delay` is how long round A took to fall asleep."""
+    during = [s for s in sleeps if s[0] < job_end - 1]
+    after = [s for s in sleeps if s[0] >= job_end - 1]
+    if during:
+        return "FAIL", f"your Mac slept at {clock(during[0][0])}, before the job ended."
+    alone = longest_alone([s for s in samples if s[0] <= job_end])
+    if alone < 2 * delay:
+        return "UNCLEAR", f"Loadlings was the only thing keeping your Mac awake for just {span(alone)}. It needs {span(2 * delay)}."
+    if not after:
+        return "UNCLEAR", "your Mac stayed awake for the job, but didn't sleep afterwards."
+    return "PASS", (f"your Mac stayed awake for the whole job, then slept {span(after[0][0] - job_end)} after it ended.\n"
+                    f"Without Loadlings it slept after {span(delay)}. Nothing else was helping for at least {span(alone)} in a row.")
+
+
+def round_a():
+    print("Round A: Loadlings must not be keeping your Mac awake.")
+    wait_until_clear()
+    screen_off()
+    start, sleeps, samples = watch(lambda slept: slept, 600)
+    if not sleeps:
+        others = sorted(set().union(*(s[3] for s in samples)))
+        print("UNCLEAR: your Mac didn't sleep in 10 minutes, so round B would prove nothing.", "Also awake: " + ", ".join(others) if others else "")
+        return 1
+    delay = sleeps[0][0] - start
+    with open(NOTES, "w") as f:
+        json.dump({"delay": delay}, f)
+    print(f"PASS: without Loadlings, your Mac slept at {clock(sleeps[0][0])}, after {span(delay)}. Now run round B.")
+    return 0
+
+
+def round_b(minutes):
+    if not os.path.exists(NOTES):
+        print("Run round A first, to show that your Mac does sleep on its own.")
+        return 1
+    with open(NOTES) as f:
+        delay = json.load(f)["delay"]
+    print("Round B: Loadlings must hold your Mac awake for a job.")
+    wait_until_clear()
+    job = subprocess.Popen(["/bin/sleep", str(int(minutes * 60))])
+    try:
+        print(f"Started a {minutes:g}-minute job called sleep. Click the notch, then the coffee cup, then Keep awake beside sleep.")
+        while not holding()[0]:
+            if job.poll() is not None:
+                print("The job ended before Loadlings was asked to wait for it. Try again.")
+                return 1
+            time.sleep(1)
+        print("macOS lists Loadlings. It works so far.")
+        screen_off()
+        ended = []
+
+        def stop(slept):
+            if not ended and job.poll() is not None:
+                ended.append(time.time())
+            return bool(ended) and (slept or time.time() - ended[0] > 600)
+
+        _, sleeps, samples = watch(stop, minutes * 60 + 1200)
+        verdict, why = judge(ended[0] if ended else time.time(), sleeps, samples, delay)
+        print(f"Job ended at {clock(ended[0])}." if ended else "The job hadn't ended yet.")
+        print(f"{verdict}: {why}")
+        return 0 if verdict == "PASS" else 1
+    finally:
+        if job.poll() is None:
+            job.terminate()
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    try:
+        if args[:1] == ["a"]:
+            sys.exit(round_a())
+        if args[:1] == ["b"]:
+            sys.exit(round_b(float(args[1]) if len(args) > 1 else 10))
+    except KeyboardInterrupt:
+        print("\nStopped.")
+        sys.exit(130)
+    print(__doc__)
+    sys.exit(2)

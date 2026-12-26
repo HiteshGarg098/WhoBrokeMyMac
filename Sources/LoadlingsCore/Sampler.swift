@@ -9,6 +9,7 @@ public final class Sampler {
     private let grouper = AppGrouper()
     private var disks: [UInt64: Bool] = [:]
     private var last: RawSample?
+    private var leftovers = LeftoverWatch()
     private var network: NetworkSample?
     private var networkRates: [Int32: Double]?
 
@@ -26,7 +27,8 @@ public final class Sampler {
         }
         guard let last else { return nil }
         grouper.keep(now.processes)
-        var s = Comparison.snapshot(from: last, to: now, network: networkRates, identify: grouper.identify)
+        var s = Comparison.snapshot(from: last, to: now, network: networkRates, identify: identify(last, now))
+        s.claude = ClaudeReader.read(now.processes) { Guide.toolName(grouper.identify($0).path) == "claude" }
         var awake: [AppIdentity: Bool] = [:]
         for (pid, screen) in AwakeReader.read() where pid != getpid() {
             // Processes that can't be read belong to macOS.
@@ -35,6 +37,25 @@ public final class Sampler {
         }
         s.awake = awake.map { AwakeHolder(app: $0.key, screen: $0.value) }.sorted { ($0.app == .macOS ? 1 : 0, $0.app.name) < ($1.app == .macOS ? 1 : 0, $1.app.name) }
         return s
+    }
+
+    /// The grouper's answer, except that a busy leftover is named instead of being counted as macOS.
+    private func identify(_ a: RawSample, _ b: RawSample) -> (ProcessCounters) -> (app: AppIdentity, path: String) {
+        let seconds = max(Double(b.nanos &- a.nanos) / 1e9, 0.001)
+        func top(_ p: ProcessCounters) -> ProcessKey? { grouper.orphan(p).flatMap { b.processes[$0] }.map { ProcessKey(pid: $0.pid, started: $0.started) } }
+        var cores: [ProcessKey: Double] = [:]
+        for (pid, p) in b.processes {
+            guard let key = top(p) else { continue }
+            let before = a.processes[pid].flatMap { $0.started == p.started ? $0.cpuNanos : nil } ?? p.cpuNanos
+            cores[key, default: 0] += Double(p.cpuNanos - min(before, p.cpuNanos)) / 1e9 / seconds
+        }
+        leftovers.update(cores, at: Double(b.nanos) / 1e9, isJob: LeftoverWatch.isBackgroundJob)
+        let found = leftovers.found
+        return { [grouper] p in
+            let known = grouper.identify(p)
+            guard !found.isEmpty, let key = top(p), found.contains(key), let first = b.processes[key.pid] else { return known }
+            return (LeftoverWatch.identity(key, path: grouper.identify(first).path), known.path)
+        }
     }
 
     private func readNetworkIfDue() -> NetworkSample? {

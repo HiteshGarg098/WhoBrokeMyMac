@@ -96,6 +96,24 @@ enum SelfTest {
         }
     }
 
+    /// Looks inside one app that is already running and meets its first process. A simulated phone is then shut down, so name only one made for this.
+    static func show(_ c: NotchController, _ id: String, into dir: URL) async {
+        func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        func shot(_ n: String) { if let i = picture(of: c.panel) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(n + ".png")) } }
+        let m = c.model
+        await wait(2); c.go(.open); m.resource = .cpu
+        for _ in 0..<90 where m.snapshot?.apps.contains(where: { $0.app.id.hasPrefix(id) }) != true { await wait(1) }
+        guard let app = m.snapshot?.apps.first(where: { $0.app.id.hasPrefix(id) })?.app else { return print("FAIL \(id) not found") }
+        m.look(inside: app.id); await wait(1.5); shot("a-inside"); print("title:", m.title, "can stop:", m.rows.filter(m.canStop).map(\.intro.title))
+        if let r = m.rows.first(where: { $0.key != nil }) { m.meet(r); await wait(1); shot("b-meet"); m.goBack() }
+        guard app.simulatedDevice != nil else { return }
+        m.askToQuit(app); await wait(1); shot("c-question"); print("question:", m.warning?.says ?? "none", m.title)
+        m.confirm(); await wait(1); shot("d-closing"); print("closing:", m.title)
+        let start = Date()
+        while m.closing?.stage == .waiting, Date().timeIntervalSince(start) < 40 { await wait(0.2) }
+        print(m.closing == nil ? "ok   shut down" : "FAIL \(m.title)", String(format: "after %.1f s", Date().timeIntervalSince(start) + 1))
+    }
+
     /// Whether macOS lists Loadlings as keeping the Mac awake.
     private static func held() -> Bool {
         let p = Process(), pipe = Pipe()
@@ -135,6 +153,10 @@ enum SelfTest {
         if let sh = m.rows.first(where: { $0.intro.title == "zsh" }), let k = sh.key {
             m.askToStop(sh); await wait(0.6); shot("12-stop-question")
             check("asking stops nothing", ProcessControl.isRunning(k))
+            m.goBack(); m.askToWait(for: sh); await wait(0.6); shot("26-wait-question")
+            check("waiting for something open-ended asks first", m.ask == .wait(sh) && !m.awake.isOn)
+            m.confirm(); await wait(0.5); shot("27-waiting"); check("then it waits for that process", m.awake.job?.key == k && held()); m.awake.stop()
+            m.askToStop(sh)
             key(53, "\u{1b}", []); check("Escape cancels the question", m.ask == nil && m.meeting != nil && ProcessControl.isRunning(k))
             m.askToStop(sh); m.confirm(); await wait(0.45); shot("13-burst"); await wait(0.6)
             check("Stop ends the process", !ProcessControl.isRunning(k)); check("its app carries on", !polite.isTerminated)
@@ -200,7 +222,13 @@ enum SelfTest {
         // Keep awake, checked against macOS's own list.
         await wait(0.6)
         click(CGPoint(x: c.panel.frame.width - 95, y: c.panel.frame.height - (m.layout.isVirtual ? 28 : 60))); await wait(0.8)
-        check("the cup opens Keep awake", m.isAwakePage); shot("23-awake-off"); check("nothing is held yet", !held())
+        check("the cup opens Keep awake", m.isAwakePage); shot("23-awake-off")
+        // scripts/self-test.sh leaves a long `sleep` running for this.
+        if let j = m.jobs.first(where: { $0.title == "sleep" }) {
+            m.keepAwake(for: j); await wait(1.2); shot("29-job"); check("a listed job can be waited for, and macOS confirms it", m.awake.job?.key == j.key && m.awake.isConfirmed && held())
+            m.awake.stop(); await wait(0.6); shot("30-receipt"); check("it leaves a receipt", m.awake.receipt.map { $0.slept < 1 && $0.why.contains("You") } == true)
+        } else { check("running jobs are listed", false) }
+        check("nothing is held yet", !held())
         m.keepAwake(hours: 1); await wait(0.8); shot("24-awake-on")
         if m.awake.isOn {
             check("macOS is told to stay awake", held())
@@ -209,6 +237,13 @@ enum SelfTest {
             check("it ends on time", !m.awake.isOn && !held())
             m.keepAwake(hours: nil); await wait(0.3); check("it can have no end", m.awake.isOn && m.awake.until == nil && held())
             m.awake.stop(); await wait(0.3); check("turning it off lets the Mac sleep", !held() && m.layout.wing == 0 && c.panel.frame == m.layout.frame(.asleep))
+            // A job that ends by itself.
+            let nap = Process(); nap.executableURL = URL(fileURLWithPath: "/bin/sleep"); nap.arguments = ["2"]; try? nap.run()
+            await wait(0.1)
+            if let key = ProcessControl.key(nap.processIdentifier) {
+                m.awake.start(until: KeepAwake.Job(key: key, name: "sleep"), screen: false); await wait(0.5); check("it is held while a job runs", held())
+                await wait(2.6); shot("28-finished"); check("it ends with the job", !m.awake.isOn && !held()); check("and says so", m.notice?.title == "sleep finished" && m.state == .surfacing)
+            } else { check("the short job starts", false) }
         } else { print("skip Keep awake: \(m.awake.note ?? "")") }
         check("this is not full screen", !FullScreen.isOn(m.layout.screen))
     }

@@ -9,7 +9,14 @@ public struct AwakeHolder: Codable, Sendable, Equatable {
     public init(app: AppIdentity, screen: Bool) { self.app = app; self.screen = screen }
 }
 
-enum AwakeReader {
+public enum AwakeReader {
+    /// Whether macOS itself lists this process under this name as stopping sleep.
+    public static func lists(_ pid: Int32, named name: String) -> Bool {
+        var out: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&out) == kIOReturnSuccess, let all = out?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return false }
+        return all[NSNumber(value: pid)]?.contains { $0["AssertName"] as? String == name && ($0["AssertLevel"] as? Int ?? 255) > 0 } ?? false
+    }
+
     /// Processes asking macOS not to sleep, and whether each also keeps the screen on.
     static func read() -> [Int32: Bool] {
         var out: Unmanaged<CFDictionary>?
