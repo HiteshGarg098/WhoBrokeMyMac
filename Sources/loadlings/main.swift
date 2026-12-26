@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import LoadlingsCore
 
 let usage = """
@@ -7,6 +7,7 @@ Shows what is using this Mac, overall and per app. 100% CPU means the whole Mac.
   loadlings               one reading, taken over 2 seconds
   loadlings --watch       keep reading until you press Control-C
   loadlings --app NAME    show the processes inside one app
+  loadlings --explain     with --app, say what each process is for
   loadlings --seconds N   length of each reading
   loadlings --json        machine-readable output
   loadlings --cost        measure what Loadlings itself uses, over 30 seconds
@@ -22,7 +23,7 @@ func fail(_ message: String) -> Never { FileHandle.standardError.write(Data((mes
     return args[i + 1]
 }
 if flag("--help") || flag("-h") { print(usage); exit(0) }
-let watch = flag("--watch"), json = flag("--json"), cost = flag("--cost"), only = value("--app")
+let watch = flag("--watch"), json = flag("--json"), cost = flag("--cost"), explain = flag("--explain"), only = value("--app")
 var seconds = 2.0
 if let s = value("--seconds") {
     guard let n = Double(s), n >= 0.2, n <= 3600 else { fail("--seconds must be between 0.2 and 3600.") }
@@ -49,6 +50,13 @@ let header = pad("", 26) + ["CPU", "Memory", "GPU", "Energy*", "Network", "Disk"
     if let only {
         guard let a = s.apps.first(where: { $0.app.name.localizedCaseInsensitiveCompare(only) == .orderedSame }) else {
             fail("No running app called \(only).")
+        }
+        if explain {
+            for p in a.processes {
+                let d = LaunchDetails.read(p.pid, path: p.path), i = Guide.introduce(d, app: a.app, isMain: NSRunningApplication(processIdentifier: p.pid)?.bundleIdentifier == a.app.id)
+                print("\(i.title) (\(p.pid)): \(i.says)" + (i.isRecognised ? "" : " " + Guide.facts(d, developer: LaunchDetails.developer(of: p.path))))
+            }
+            return
         }
         print(header); print(row(a.app.name, a.usage, s.unavailable))
         for p in a.processes.sorted(by: { ($0.usage.cpu, $0.usage.memory) > ($1.usage.cpu, $1.usage.memory) }).prefix(20) {

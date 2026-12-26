@@ -7,6 +7,7 @@ public struct Culprit: Sendable, Equatable {
     public var value: Double
     /// How long it has been over its limit, in seconds.
     public var duration: Double
+    public init(app: AppIdentity, resource: Resource, value: Double, duration: Double) { self.app = app; self.resource = resource; self.value = value; self.duration = duration }
 }
 
 /// Decides whether an app is a problem, and whether the problem has lasted long enough to interrupt someone.
@@ -16,13 +17,17 @@ public struct CulpritEngine: Sendable {
         public var cpu = 1.5 / Double(ProcessInfo.processInfo.processorCount)
         public var gpu = 0.8
         public var disk = 200.0 * 1_048_576
-        public var cpuSeconds = 30.0, gpuSeconds = 60.0, diskSeconds = 60.0, memorySeconds = 60.0
+        /// Watts, and the least share of all apps' energy that counts as dominating it.
+        public var energy = 3.0, energyShare = 0.5
+        public var cpuSeconds = 30.0, gpuSeconds = 60.0, diskSeconds = 60.0, memorySeconds = 60.0, energySeconds = 300.0
         public var quietSeconds = 900.0
         public init() {}
     }
 
     private struct Key: Hashable { var app: String, resource: Resource }
     public var limits: Limits
+    /// Apps the person has chosen not to hear about.
+    public var ignored: Set<String> = []
     /// The worst offender right now, however briefly. Nil means all calm.
     public private(set) var current: Culprit?
     /// True once the current problem has lasted long enough to count.
@@ -47,14 +52,16 @@ public struct CulpritEngine: Sendable {
             let start = since[key] ?? now
             found.append((key, Culprit(app: app.app, resource: r, value: app.usage[r], duration: now - start), severity))
         }
-        for app in s.apps {
+        let apps = s.apps.filter { !ignored.contains($0.app.id) }
+        for app in apps {
             consider(app, .cpu, app.usage.cpu / limits.cpu)
             consider(app, .disk, app.usage.disk / limits.disk)
+            if s.onBattery, app.usage.energy >= s.total.energy * limits.energyShare { consider(app, .energy, app.usage.energy / limits.energy) }
             // Heavy GPU use is expected from the app in front.
             if app.app.id != frontmost { consider(app, .gpu, app.usage.gpu / limits.gpu) }
         }
         // Low memory belongs to the Mac, so blame the biggest app a person could quit.
-        if s.pressure != .normal, let big = s.ranked(by: .memory).first(where: { $0.app != .macOS }) {
+        if s.pressure != .normal, let big = s.ranked(by: .memory).first(where: { $0.app != .macOS && !ignored.contains($0.app.id) }) {
             // Keep the clock running if another app becomes the biggest.
             let running = since.filter { $0.key.resource == .memory }.map(\.value).min()
             if let running { since[Key(app: big.app.id, resource: .memory)] = running }
@@ -68,7 +75,8 @@ public struct CulpritEngine: Sendable {
             case .gpu: f.culprit.duration >= limits.gpuSeconds
             case .disk: f.culprit.duration >= limits.diskSeconds
             case .memory: s.pressure == .critical || f.culprit.duration >= limits.memorySeconds
-            case .energy, .network: false
+            case .energy: f.culprit.duration >= limits.energySeconds
+            case .network: false
             }
         }
         // A lasting problem outranks a brief spike.

@@ -39,7 +39,7 @@ public enum Comparison {
             let (app, path) = identify(now)
             let name = path.split(separator: "/").last.map(String.init) ?? "Process \(pid)"
             groups[app, default: AppUsage(app: app, usage: Usage(), processes: [])].usage += u
-            groups[app]!.processes.append(ProcessUsage(pid: pid, name: name, path: path, usage: u))
+            groups[app]!.processes.append(ProcessUsage(pid: pid, started: now.started, name: name, path: path, usage: u))
         }
 
         var known = Usage()
@@ -66,7 +66,7 @@ public enum Comparison {
         return Snapshot(seconds: seconds, total: total, memoryCapacity: Double(b.system.memoryCapacity),
                         pressure: b.system.pressure, swapUsed: Double(b.system.swapUsed),
                         apps: groups.values.sorted { $0.app.name < $1.app.name },
-                        hiddenProcessCount: b.hiddenProcessCount, unavailable: missing)
+                        hiddenProcessCount: b.hiddenProcessCount, unavailable: missing, onBattery: b.system.onBattery)
     }
 
     /// Counters can restart; treat a drop as no change.

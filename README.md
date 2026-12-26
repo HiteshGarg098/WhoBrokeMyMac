@@ -4,7 +4,9 @@ A Mac app that lives in the notch and names the app slowing your Mac down.
 
 Every app is a loadling: a small dot-matrix creature standing on a column that grows with its share of your CPU, memory, GPU, energy, network or disk. The notch stays quiet until an app strains the Mac for long enough to matter.
 
-This is an early version. You can't yet look inside an app, quit one, or look back through the last hour. [PRD.md](PRD.md) describes the full plan.
+Click a creature to look inside its app. Each process introduces itself, says what happens if you stop it, and can be stopped there. You can also quit the app, or drag back through the last hour.
+
+This is an early version with no ready-made download yet. [PRD.md](PRD.md) describes the full plan.
 
 ## Requirements
 
@@ -21,8 +23,18 @@ open build/Loadlings.app
 ```
 
 - Hover over the notch to peek, and click it or press Control-Option-L to open it.
-- Press Escape or click elsewhere to close it.
-- Right-click the notch to quit.
+- Click a creature to look inside its app, and a process's **i** to meet it.
+- Press Escape to go back one step, or click elsewhere to close.
+- Right-click the notch for Settings and Quit. Settings has open at login, the shortcut, which screen to use and how alerts behave.
+
+| Key | What it does |
+|---|---|
+| ← → | Pick a creature, or move along the line of processes |
+| ↑ ↓ | Move through an app's process list |
+| Return | Look inside, or confirm |
+| 1 to 6 | Switch resource |
+| Shift ← → | Move through the last hour |
+| Command-Delete | Quit the app or stop the process |
 
 ## Command line
 
@@ -38,14 +50,15 @@ swift build -c release
 
 ```sh
 swift test
-build/Loadlings.app/Contents/MacOS/Loadlings --self-test /tmp
+scripts/build-app.sh
+scripts/self-test.sh /tmp/loadlings
 ```
 
-The second command opens the real window, checks each state and saves pictures to the folder you name. It takes about a minute.
+The last command opens the real window, checks each state and saves pictures to the folder you name. It makes two small throwaway apps there to practise quitting on, and touches no other app. Add `--virtual-notch` to test the pill. Quit Loadlings first.
 
 ## Privacy
 
-Loadlings makes no network requests and saves no usage data. It needs no admin rights, so it groups the processes macOS keeps private under "macOS" and estimates their use.
+Loadlings makes no network requests and saves no usage data. The last hour is held in memory only. It reads the arguments a process was started with, never its environment, and shows only the parts it recognises. It needs no admin rights, so it groups the processes macOS keeps private under "macOS" and estimates their use.
 
 GPU readings and app grouping rely on undocumented parts of macOS, and an update could break them.
 

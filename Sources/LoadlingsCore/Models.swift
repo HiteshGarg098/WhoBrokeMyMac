@@ -46,6 +46,7 @@ public struct SystemCounters: Sendable, Equatable {
     public var gpuBusy: Double?
     public var diskBytes: UInt64?
     public var networkBytes: UInt64?
+    public var onBattery = false
     public init() {}
 }
 
@@ -96,8 +97,18 @@ public struct Usage: Codable, Sendable, Equatable {
     static func += (a: inout Usage, b: Usage) { for r in Resource.allCases { a[r] += b[r] } }
 }
 
+/// One particular process. The launch time tells it apart from a later process given the same number.
+public struct ProcessKey: Codable, Sendable, Hashable {
+    public var pid: Int32
+    public var started: UInt64
+    public init(pid: Int32, started: UInt64) { self.pid = pid; self.started = started }
+}
+
 public struct ProcessUsage: Codable, Sendable {
     public var pid: Int32
+    /// Mach time at launch.
+    public var started: UInt64
+    public var key: ProcessKey { ProcessKey(pid: pid, started: started) }
     public var name: String
     public var path: String
     public var usage: Usage
@@ -126,6 +137,7 @@ public struct Snapshot: Codable, Sendable {
     public var apps: [AppUsage]
     public var hiddenProcessCount: Int
     public var unavailable: [Resource]
+    public var onBattery = false
 
     public func ranked(by r: Resource) -> [AppUsage] {
         apps.filter { $0.usage[r] > 0 }.sorted { $0.usage[r] > $1.usage[r] }

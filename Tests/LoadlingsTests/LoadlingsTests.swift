@@ -122,10 +122,10 @@ func creditsToolsToTheAppThatLaunchedThem(chain: [String], responsible: String, 
 
 // MARK: Culprit rules
 
-private func reading(_ name: String, cpu: Double = 0, memory: Double = 0, gpu: Double = 0, pressure: MemoryPressure = .normal) -> Snapshot {
-    var u = Usage(); u.cpu = cpu; u.memory = memory; u.gpu = gpu
+private func reading(_ name: String, cpu: Double = 0, memory: Double = 0, gpu: Double = 0, energy: Double = 0, battery: Bool = false, pressure: MemoryPressure = .normal) -> Snapshot {
+    var u = Usage(); u.cpu = cpu; u.energy = energy; u.memory = memory; u.gpu = gpu
     return Snapshot(seconds: 5, total: u, memoryCapacity: 100, pressure: pressure, swapUsed: 0,
-                    apps: [AppUsage(app: AppIdentity(id: name, name: name), usage: u, processes: [])], hiddenProcessCount: 0, unavailable: [])
+                    apps: [AppUsage(app: AppIdentity(id: name, name: name), usage: u, processes: [])], hiddenProcessCount: 0, unavailable: [], onBattery: battery)
 }
 /// Feeds one reading every 5 seconds and returns the times at which it interrupted.
 private func interruptions(_ e: inout CulpritEngine, _ s: Snapshot, from: Double, to: Double, frontmost: String? = nil) -> [Double] {
@@ -167,6 +167,126 @@ private var strict: CulpritEngine { var l = CulpritEngine.Limits(); l.cpu = 0.15
     var e = strict, f = strict
     #expect(interruptions(&e, reading("a", gpu: 0.95), from: 0, to: 120, frontmost: "a").isEmpty)
     #expect(interruptions(&f, reading("a", gpu: 0.95), from: 0, to: 120) == [60])
+}
+
+@Test func batteryDrainWaitsFiveMinutesAndNeedsABattery() {
+    var e = strict, f = strict
+    #expect(interruptions(&e, reading("a", energy: 6, battery: true), from: 0, to: 400) == [300])
+    #expect(interruptions(&f, reading("a", energy: 6), from: 0, to: 400).isEmpty)
+}
+@Test func ignoredAppsNeverInterrupt() {
+    var e = strict
+    e.ignored = ["a"]
+    #expect(interruptions(&e, reading("a", cpu: 0.9, memory: 9, pressure: .critical), from: 0, to: 120).isEmpty && e.current == nil)
+}
+
+// MARK: Introductions
+
+private let chrome = AppIdentity(id: "com.google.Chrome", name: "Google Chrome"), slack = AppIdentity(id: "com.tinyspeck.slackmacgap", name: "Slack")
+private let chromeHelper = "/Applications/Google Chrome.app/Contents/Frameworks/F/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper"
+
+@Test(arguments: [
+    (["x", "--type=renderer"], "Tab helper"), (["x", "--type=renderer", "--extension-process"], "Extension helper"), (["x", "--type=gpu-process"], "GPU helper"),
+    (["x", "--type=utility", "--utility-sub-type=network.mojom.NetworkService"], "Network helper"), (["x", "--type=utility"], "Background helper"),
+])
+func chromeHelpersSayWhatTheyAreFor(arguments: [String], title: String) {
+    #expect(Guide.introduce(LaunchDetails(path: chromeHelper, arguments: arguments), app: chrome, isMain: false).title == title)
+}
+@Test func anElectronWindowIsNotATab() {
+    let i = Guide.introduce(LaunchDetails(path: "/Applications/Slack.app/Contents/Frameworks/Slack Helper.app/Contents/MacOS/Slack Helper", arguments: ["x", "--type=renderer"]), app: slack, isMain: false)
+    #expect(i.title == "Window helper" && i.says.contains("Slack"))
+}
+@Test func namesTheScriptButNeverTheRestOfTheCommand() {
+    #expect(Guide.script(["node", "/Users/me/my-app/node_modules/vite/bin/vite.js", "--token", "s3cret"]) == "vite")
+    #expect(Guide.script(["node", "--require", "/x/hook.js", "server.js"]) == "server.js")
+    #expect(Guide.script(["node", "/p/node_modules/.bin/tsx"]) == "tsx" && Guide.script(["node", "/p/node_modules/@scope/tool/cli.js"]) == "tool")
+    #expect(Guide.script(["python3", "-m", "http.server"]) == "http.server" && Guide.script(["python3", "-c", "password='x'"]) == nil)
+    #expect(Guide.script(["node", "https://me:pw@host/x?y=1"]) == nil)
+    let i = Guide.introduce(LaunchDetails(path: "/opt/homebrew/bin/python3.12", arguments: ["python3.12", "train.py"], folder: "/Users/me/models"), app: slack, isMain: false)
+    #expect(i.says == "I'm running train.py in the models folder.")
+}
+@Test func aShellRunningAScriptIsNotATerminalSession() {
+    func says(_ a: [String]) -> String { Guide.introduce(LaunchDetails(path: "/bin/zsh", arguments: a, folder: "/Users/me/app"), app: slack, isMain: false).says }
+    #expect(says(["-zsh"]).contains("terminal session") && says(["zsh", "build.sh"]) == "I'm running build.sh in the app folder.")
+    #expect(says(["/bin/zsh", "-c", "curl -H secret"]) == "I'm running a set of commands in the app folder.")
+}
+@Test func admitsWhatItDoesNotKnow() {
+    let d = LaunchDetails(path: "/Users/me/Downloads/qx-sync", parentPath: "/bin/zsh")
+    #expect(!Guide.introduce(d, app: slack, isMain: false).isRecognised)
+    #expect(Guide.facts(d, developer: nil, home: "/Users/me") == "Started by zsh, from the Downloads folder. No verified developer.")
+    #expect(Guide.facts(LaunchDetails(path: "/x/y", parentPath: "/sbin/launchd"), developer: "Figma, Inc.") == "Runs from the x folder. Signed by Figma, Inc.")
+    #expect(Guide.facts(LaunchDetails(path: "/Applications/R.app/Contents/MacOS/r"), developer: "R") == "Runs inside R.app. Signed by R.")
+}
+@Test func knowsSimulatedDevices() {
+    let sim = AppIdentity(id: "Simulator", name: "Simulator")
+    #expect(Guide.introduce(LaunchDetails(path: "/x/CoreSimulator/Devices/1/data/Containers/Bundle/Application/2/My.app/My"), app: sim, isMain: false).says.contains("an app running"))
+    #expect(Guide.introduce(LaunchDetails(path: "/x/RuntimeRoot/usr/libexec/backboardd"), app: sim, isMain: false).isRecognised)
+}
+@Test func protectedProcessesOfferNoStop() {
+    #expect(Guide.introduce(LaunchDetails(path: "/usr/libexec/x"), app: .macOS, isMain: false).ifStopped == nil)
+    #expect(Guide.introduce(LaunchDetails(path: "/x/Loadlings"), app: AppIdentity(id: Guide.ownID, name: "Loadlings"), isMain: true).ifStopped == nil)
+}
+@Test func readsLaunchArgumentsAndStopsBeforeTheEnvironment() {
+    let b: [UInt8] = [2, 0, 0, 0] + Array("/bin/node\0\0\0node\0app.js\0SECRET=1\0".utf8)
+    #expect(LaunchDetails.parse(b) == ["node", "app.js"] && LaunchDetails.parse([1, 0]) == [])
+}
+@Test func shortensDeveloperNames() {
+    #expect(LaunchDetails.developerName("Developer ID Application: Figma, Inc. (T8RA8NE3B7)") == "Figma, Inc.")
+    #expect(LaunchDetails.developerName("Software Signing") == "Apple")
+}
+
+// MARK: Stopping
+
+@Test func stopsOnlyTheSameProcess() throws {
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sleep"); p.arguments = ["30"]
+    try p.run()
+    var u = rusage_info_v0()
+    _ = withUnsafeMutablePointer(to: &u) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(p.processIdentifier, RUSAGE_INFO_V0, $0) } }
+    let key = ProcessKey(pid: p.processIdentifier, started: u.ri_proc_start_abstime)
+    #expect(!ProcessControl.stop(ProcessKey(pid: key.pid, started: key.started + 1), force: true) && p.isRunning)
+    #expect(ProcessControl.stop(key, force: false))
+    p.waitUntilExit()
+    #expect(!ProcessControl.isRunning(key) && !ProcessControl.stop(ProcessKey(pid: 1, started: 0), force: false))
+}
+
+// MARK: History
+
+@Test func aMinuteIsAveragedByTime() {
+    var h = History(), long = reading("a", cpu: 0.2)
+    long.seconds = 30
+    var short = reading("a", cpu: 0.8); short.seconds = 10
+    h.add(long, at: 600, culprit: nil); h.add(short, at: 630, culprit: nil)
+    let m = h.moment(minutesAgo: 0, at: 640)
+    #expect(near(m?.total.cpu ?? 0, 0.35) && near(m?.apps.values.first?.cpu ?? 0, 0.35) && m?.peak.cpu == 0.8)
+}
+@Test func forgetsAfterAnHourAndAdmitsGaps() {
+    var h = History()
+    h.add(reading("a", cpu: 0.9), at: 0, culprit: nil); h.add(reading("a", cpu: 0.1), at: 600, culprit: nil)
+    #expect(h.moment(minutesAgo: 10, at: 600) != nil && h.moment(minutesAgo: 5, at: 600) == nil)
+    h.add(reading("a", cpu: 0.1), at: 4000, culprit: nil)
+    #expect(h.moment(minutesAgo: 66, at: 4000) == nil && h.peak(.cpu) == 0.1)
+}
+
+// MARK: Panel
+
+@MainActor @Test func columnsHoldTheirPlaces() {
+    #expect(AppModel.settle(["a", "b", "c"], ["c", "b", "a"], limit: 3, urgent: 2) == ["a", "b", "c"])
+    #expect(AppModel.settle(["a", "b", "c"], ["d", "c", "b", "a"], limit: 3, urgent: 1) == ["d", "b", "c"])
+}
+@Test func tellsFullScreenFromAZoomedWindow() {
+    let s = CGRect(x: 0, y: 0, width: 1470, height: 956), window = (layer: 0, frame: CGRect(x: 0, y: 33, width: 1470, height: 923))
+    #expect(!FullScreen.isOn(s, [(24, CGRect(x: 0, y: 0, width: 1470, height: 33)), window]))
+    #expect(FullScreen.isOn(s, [window]) && !FullScreen.isOn(s, [(0, CGRect(x: 0, y: 33, width: 900, height: 700))]))
+}
+@MainActor @Test func settingsAreRemembered() {
+    let d = UserDefaults(suiteName: "app.loadlings.unit-test")!
+    d.removePersistentDomain(forName: "app.loadlings.unit-test")
+    let a = Settings(store: d)
+    #expect(a.shortcut == .standard && !a.glowOnly && a.ignored.isEmpty)
+    a.ignored["x"] = "X"; a.glowOnly = true; a.screen = .builtIn; a.shortcut = Shortcut(key: 1, modifiers: 2, label: "⌘S")
+    let b = Settings(store: d)
+    #expect(b.ignored == ["x": "X"] && b.glowOnly && b.screen == .builtIn && b.shortcut == a.shortcut)
+    d.removePersistentDomain(forName: "app.loadlings.unit-test")
 }
 
 // MARK: Notch position

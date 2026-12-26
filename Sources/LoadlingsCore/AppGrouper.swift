@@ -43,10 +43,8 @@ final class AppGrouper {
         }
         let system = ["/System/", "/usr/libexec/", "/usr/sbin/", "/usr/bin/", "/bin/", "/sbin/", "/Library/Apple/"]
         guard let path = chain.last(where: { p in !p.isEmpty && !system.contains(where: p.hasPrefix) }) else { return .macOS }
-        // Some tools install as ".../claude/versions/2.1.348". Name those after the tool, not the version.
-        let parts = path.split(separator: "/").map(String.init)
-        let name = parts.last { $0 != "versions" && !$0.allSatisfy { $0.isNumber || $0 == "." } } ?? "Unknown"
-        return AppIdentity(id: name == parts.last ? path : name, name: name)
+        let name = Guide.toolName(path)
+        return AppIdentity(id: path.hasSuffix("/" + name) ? path : name, name: name)
     }
 
     /// The outermost app holding this file. Developer tools and Python are packaged inside apps but are not apps to people.
@@ -69,13 +67,13 @@ final class AppGrouper {
         return app
     }
 
-    private static func path(_ pid: Int32) -> String {
+    static func path(_ pid: Int32) -> String {
         var b = [UInt8](repeating: 0, count: 4096)
         let n = proc_pidpath(pid, &b, UInt32(b.count))
         return n > 0 ? String(decoding: b.prefix(Int(n)), as: UTF8.self) : ""
     }
 
-    private static func parent(_ pid: Int32) -> Int32 {
+    static func parent(_ pid: Int32) -> Int32 {
         var b = proc_bsdshortinfo()
         let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
         return proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &b, size) == size ? Int32(bitPattern: b.pbsi_ppid) : 0

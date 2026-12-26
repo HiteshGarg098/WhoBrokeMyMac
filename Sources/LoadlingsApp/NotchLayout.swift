@@ -36,7 +36,7 @@ struct NotchLayout: Equatable {
         case .asleep: CGSize(width: notch.width, height: notch.height + (isVirtual ? 0 : Self.lip))
         case .surfacing: CGSize(width: min(420, wide), height: headroom + 78)
         case .peek: CGSize(width: min(420, wide), height: headroom + 104)
-        case .open: CGSize(width: min(680, wide), height: headroom + 430)
+        case .open: CGSize(width: min(680, wide), height: headroom + 506)
         }
     }
 

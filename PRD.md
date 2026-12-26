@@ -1,6 +1,6 @@
 # Loadlings: product requirements
 
-Status: approved, M0 done, M1 built (overall memory still to be compared with Activity Monitor), M2 built (hover, shortcut and a second screen still to be tried by hand), M3 next · 26 December 2026
+Status: approved, M0 done, M1 built (overall memory still to be compared with Activity Monitor), M2 to M5 built (a second screen, VoiceOver, full-screen apps and the "If you stop it" lines still to be tried by hand), M6 next · 26 December 2026
 
 ## 1. Summary
 
@@ -47,7 +47,7 @@ Open closes on Escape, a click outside, or the shortcut. Surfacing never takes k
 ```
               ┌──────── notch ────────┐
   ╭───────────┘                       └───────────╮
-  │  Chrome is using the most CPU         [Quit]  │  verdict
+  │  Chrome is using the most CPU  [Look inside]  │  verdict
   │  21% of all CPU, for 4 minutes                │
   │                                               │
   │  Whole Mac                   24% of CPU used  │  overall
@@ -56,12 +56,12 @@ Open closes on Escape, a click outside, or the shortcut. Surfacing never takes k
   │  ███                                          │  app split
   │  ███    ☻      ☻      ☻      ☻      ☻     ☻   │
   │  ███   ▄▄▄    ▄▄▄    ▄▄▄    ▄▄▄    ▄▄▄   ███  │
-  │  CPU   Memory   GPU   Energy   Network   Disk │  resources
   │  ▁▁▂▁▁▂▃▂▁▁▁▂▅▇▇█▇▇▇                     now  │  last hour
+  │  CPU   Memory   GPU   Energy   Network   Disk │  resources
   ╰───────────────────────────────────────────────╯
 ```
 
-- **Verdict:** one plain sentence, always first.
+- **Verdict:** one plain sentence, always first. It names the Mac's biggest problem, whichever resource is selected.
 - **Whole Mac:** a bar for the selected resource. Lit dots are in use, split into one block per app; unlit dots are free. CPU, memory and GPU are measured against the Mac's capacity. Energy, network and disk have no fixed capacity, so they are measured against the last hour's peak, and say so.
 - **App split:** up to 8 app columns. Smaller apps are combined into one "Other apps" column. Columns show each app's share of what is in use, so they stay readable even when the Mac is nearly idle. Apps keep their places rather than re-sorting.
 - **Resources:** opens on whichever resource is under most pressure. Each button also shows that resource's overall figure.
@@ -151,7 +151,7 @@ Clicking a creature looks inside the app. Its processes appear as their own crea
 | CPU | One app exceeds 1.5 cores for 30 seconds (15% of a 10-core Mac) |
 | Memory | macOS reports critical pressure, or warning pressure for 60 seconds |
 | GPU | One app exceeds 80% for 60 seconds, and is not frontmost |
-| Energy | On battery, one app dominates estimated energy use for 5 minutes |
+| Energy | On battery, one app uses at least 3 W and half of all estimated energy for 5 minutes |
 | Network | Never surfaces by itself; visible in the open view |
 | Disk | One app exceeds 200 MB/s for 60 seconds |
 
@@ -159,7 +159,7 @@ Clicking a creature looks inside the app. Its processes appear as their own crea
 
 - After surfacing, an app stays quiet for 15 minutes unless it gets much worse.
 - No readings or alerts while the screen is locked or asleep.
-- No surfacing during full-screen apps or while the screen is being shared, where detectable.
+- No surfacing during full-screen apps. Screen sharing isn't detected yet.
 - "Ignore this app" is available inside any app, for expected loads such as video exports.
 
 ## 6. Data and feasibility
@@ -186,12 +186,12 @@ Tested on 26 December 2026 on an M5 Mac with 16 GB of memory and macOS 26.6, wit
 
 ## 7. Technical approach
 
-- **Native Swift:** SwiftUI for controls and text, AppKit for the notch window, Metal for the dot display.
+- **Native Swift:** SwiftUI for controls and text, AppKit for the notch window, a small image for the dot display: each dot is one pixel, enlarged by the window server under a black sheet with round holes. This needs no Metal.
 - **Supported Macs:** Apple silicon, macOS 15 or later. Only macOS 26.6 has been tested so far.
 - **Screens:** uses the real notch where there is one, and a virtual black pill at the top centre elsewhere. It appears on the active screen by default.
 - **Parts:** sampler → app grouping → culprit engine → one-hour memory buffer → interface. The first four have no interface code, so they can be tested alone.
 - **Sampling:** every 5 seconds asleep and every second when open. Network refreshes every 5 seconds when open and every 30 seconds asleep, because it costs the most.
-- **Rendering:** the Metal view stops completely when asleep. The idle glow is a cheap system animation.
+- **Rendering:** the dot display runs at 24 frames a second and stops completely when asleep. The idle glow is a cheap system animation.
 
 ### Performance budget
 
@@ -199,11 +199,11 @@ Tested on 26 December 2026 on an M5 Mac with 16 GB of memory and macOS 26.6, wit
 |---|---|---|
 | CPU, of one core | under 0.5% average | under 8% |
 | Memory | under 80 MB | under 150 MB |
-| Frame rate | no continuous rendering | 60 fps |
+| Frame rate | no continuous rendering | 24 fps, which suits the dot look |
 
 Measured for the data engine alone on 26 December 2026: 0.29% of one core at the asleep rate, 2.13% at the open rate, and 6 MB of memory. The interface must fit in what remains.
 
-Measured for the first notch app, before the Metal display: 0.40% of one core and 19 MB asleep; 4.4% to 7.4% and 118 MB open.
+Measured for the finished app on 26 December 2026: 0.37% to 0.39% of one core and 13 MB asleep; 4.0% to 6.5% and 25 to 65 MB open.
 
 Loadlings appears among the creatures like any other app.
 
@@ -229,7 +229,7 @@ Kept to one small window: launch at login, keyboard shortcut, alert sensitivity 
 | **M0** | Interactive visual prototype | All four states feel right, using simulated data |
 | **M1** | Data engine, command line only | CPU (after converting scales) and memory, per app and overall, track Activity Monitor closely; GPU and network accuracy are known |
 | **M2** | Notch shell | All four states work on the notch and an external monitor |
-| **M3** | Dot display | Real data drives the Metal view within the performance budget |
+| **M3** | Dot display | Real data drives the dot display within the performance budget |
 | **M4** | Culprit engine and actions | Deliberate CPU and memory hogs are named correctly; quitting works safely |
 | **M5** | Timeline, settings, accessibility | One-hour replay works; VoiceOver and Reduce Motion checked |
 | **M6** | Public release | Notarized download, README and demo video |

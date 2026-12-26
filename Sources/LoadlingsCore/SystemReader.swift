@@ -1,4 +1,6 @@
 import Darwin
+import Foundation
+import IOKit.ps
 
 enum SystemReader {
     static func read() -> SystemCounters {
@@ -27,6 +29,9 @@ enum SystemReader {
         s.pressure = MemoryPressure(rawValue: Int(sysctl("kern.memorystatus_vm_pressure_level", as: Int32.self) ?? 1)) ?? .normal
         s.swapUsed = sysctl("vm.swapusage", as: xsw_usage.self)?.xsu_used ?? 0
         s.networkBytes = interfaceBytes()
+        if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let kind = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() {
+            s.onBattery = kind as String == kIOPMBatteryPowerKey
+        }
         return s
     }
 

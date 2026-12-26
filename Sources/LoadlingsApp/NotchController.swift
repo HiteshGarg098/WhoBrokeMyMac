@@ -3,7 +3,8 @@ import SwiftUI
 
 final class NotchPanel: NSPanel {
     var acceptsKeys = false
-    var onEscape: () -> Void = {}
+    /// Returns true if it used the key.
+    var onKey: (NSEvent) -> Bool = { _ in false }
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -17,7 +18,7 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     /// AppKit would otherwise push the window below the menu bar.
     override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }
-    override func cancelOperation(_ sender: Any?) { onEscape() }
+    override func sendEvent(_ e: NSEvent) { if e.type != .keyDown || !onKey(e) { super.sendEvent(e) } }
 }
 
 private final class HoverView<Content: View>: NSHostingView<Content> {
@@ -38,6 +39,8 @@ private final class HoverView<Content: View>: NSHostingView<Content> {
 final class NotchController {
     let panel = NotchPanel()
     let model: AppModel
+    let settings: Settings
+    let settingsWindow = SettingsWindow()
     private let forceVirtual: Bool
     private var pending: Task<Void, Never>?
     private var shrink: Task<Void, Never>?
@@ -46,17 +49,26 @@ final class NotchController {
     private var ignoreHover = false
     var log: (String) -> Void = { _ in }
 
-    init(forceVirtual: Bool) {
+    init(forceVirtual: Bool, settings: Settings) {
         self.forceVirtual = forceVirtual
-        model = AppModel(layout: NotchLayout(NSScreen.main ?? NSScreen.screens[0], forceVirtual: forceVirtual))
-        let view = HoverView(rootView: NotchView(model: model) { [weak self] in self?.go(.open) })
+        self.settings = settings
+        model = AppModel(layout: NotchLayout(settings.screen.screen ?? NSScreen.screens[0], forceVirtual: forceVirtual), settings: settings)
+        let view = HoverView(rootView: NotchView(model: model, open: { [weak self] in self?.go(.open) }, showSettings: { [weak self] in self?.showSettings() }))
         view.sizingOptions = []
         view.onHover = { [weak self] in self?.hover($0) }
         let menu = NSMenu()
+        menu.addItem(withTitle: "Settings…", action: #selector(AppDelegate.showSettings), keyEquivalent: "")
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Loadlings", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         view.menu = menu
         panel.contentView = view
-        panel.onEscape = { [weak self] in self?.go(.asleep) }
+        panel.onKey = { [weak self] e in
+            guard let self, model.state == .open else { return false }
+            return model.press(e.keyCode, shift: e.modifierFlags.contains(.shift), command: e.modifierFlags.contains(.command))
+        }
+        model.onDone = { [weak self] in self?.go(.asleep) }
+        settings.onChange = { [weak self] in self?.applySettings() }
+        applySettings()
         model.onSurface = { [weak self] in self?.surface() }
         model.onReading = { [weak self] in self?.followScreen() }
 
@@ -76,6 +88,17 @@ final class NotchController {
         place()
         panel.orderFrontRegardless()
         model.start()
+    }
+
+    func showSettings() { go(.asleep); settingsWindow.show(settings) }
+
+    private var registered: Shortcut?
+    private func applySettings() {
+        if registered != settings.shortcut {
+            registered = settings.shortcut
+            settings.shortcutIsTaken = !HotKey.register(settings.shortcut)
+        }
+        followScreen()
     }
 
     func toggle() { go(model.state == .open ? .asleep : .open) }
@@ -112,7 +135,8 @@ final class NotchController {
     }
 
     private func surface() {
-        guard model.state == .asleep else { return }
+        // The glow still turns red, so nothing is hidden.
+        guard model.state == .asleep, !settings.glowOnly, !FullScreen.isOn(model.layout.screen) else { return }
         go(.surfacing)
         after(5) { $0.pointerInside ? $0.go(.peek) : $0.go(.asleep) }
     }
@@ -142,7 +166,7 @@ final class NotchController {
 
     /// Moves to the screen being used, but only while asleep.
     private func followScreen() {
-        guard let s = NSScreen.main ?? NSScreen.screens.first else { return }
+        guard let s = settings.screen.screen else { return }
         let now = NotchLayout(s, forceVirtual: forceVirtual)
         guard now != model.layout, model.state == .asleep || !NSScreen.screens.contains(where: { $0.frame == model.layout.screen }) else { return }
         model.layout = now
@@ -154,5 +178,25 @@ final class NotchController {
         panel.collectionBehavior = model.layout.isVirtual
             ? [.canJoinAllSpaces, .stationary, .ignoresCycle] : [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         panel.setFrame(model.layout.frame(model.state), display: true)
+    }
+}
+
+/// Films, games and presentations take the whole screen, and shouldn't be interrupted.
+enum FullScreen {
+    @MainActor static func isOn(_ screen: CGRect) -> Bool {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let windows = list.compactMap { w -> (Int, CGRect)? in
+            guard let layer = w[kCGWindowLayer as String] as? Int, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return nil }
+            return (layer, r)
+        }
+        // The window list measures down from the top of the first screen.
+        let top = (NSScreen.screens.first?.frame.maxY ?? 0) - screen.maxY
+        return isOn(CGRect(x: screen.minX, y: top, width: screen.width, height: screen.height), windows)
+    }
+
+    /// Full screen has no menu bar and one window reaching both sides and the bottom. A zoomed window keeps its menu bar.
+    static func isOn(_ screen: CGRect, _ windows: [(layer: Int, frame: CGRect)]) -> Bool {
+        let bar = windows.contains { $0.layer == Int(CGWindowLevelForKey(.mainMenuWindow)) && $0.frame.minY == screen.minY && $0.frame.minX == screen.minX }
+        return !bar && windows.contains { $0.layer == 0 && $0.frame.width >= screen.width && $0.frame.maxY >= screen.maxY && $0.frame.minX == screen.minX && $0.frame.minY - screen.minY < 45 }
     }
 }
