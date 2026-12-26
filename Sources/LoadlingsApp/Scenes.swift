@@ -10,6 +10,7 @@ struct SceneArt {
         switch s {
         case .page: page(); case .wave: wave(); case .boss: boss(); case .net: net(); case .build: build(); case .type: type()
         case .chat: chat(); case .draw: drawing(); case .plot: plot(); case .music: music(); case .what: what(); case .beat: beat(); case .store: store()
+        case .cup: cup(hot: false); case .brew: cup(hot: true)
         }
     }
     private func wrap(_ v: Double, _ m: Int) -> Double { let r = v.truncatingRemainder(dividingBy: Double(m)); return r < 0 ? r + Double(m) : r }
@@ -18,6 +19,23 @@ struct SceneArt {
         for x in 0..<w { q(x, 0, Lamp.lit); q(x, h - 1, Lamp.lit); q(x, 4, Lamp.mid) }
         for y in 0..<h { q(0, y, Lamp.lit); q(w - 1, y, Lamp.lit) }
         for x in [2, 4, 6] { q(x, 2, Lamp.lit) }
+    }
+    private func cup(hot: Bool) {
+        let cw = w * 5 / 8, x0 = (w - cw) / 2 - 3, top = hot ? h * 2 / 5 : h / 2, base = h - 4
+        for y in top..<base {
+            let inset = max(0, y - base + 4)
+            for x in inset..<(cw - inset) {
+                let edge = x == inset || x == cw - inset - 1 || y == base - 1 || y == top
+                if edge { q(x0 + x, y, Lamp.lit) } else if y > top + 2, (x + y) % 2 == 0 { q(x0 + x, y, hot ? Lamp.mid : Lamp.faint) }
+            }
+        }
+        for y in (top + 3)..<max(top + 4, base - 4) { for x in 0..<6 where x > 3 || y < top + 5 || y > base - 7 { q(x0 + cw + x, y, Lamp.lit) } }
+        for x in 0..<(cw + 8) { q(x0 - 4 + x, h - 2, Lamp.lit) }
+        guard hot else { return }
+        for n in 0..<3 { for y in 1..<max(2, top - 1) {
+            let x = Double(x0 + cw * (n + 1) / 4) + sin(Double(y) * 0.7 + t * 3 + Double(n) * 2) * 1.6
+            if noise(y + Int(t * 5), n) > 0.18 { q(Int(x.rounded()), y, y < top / 2 ? Lamp.dim : Lamp.mid) }
+        } }
     }
     private func page() {
         frame()

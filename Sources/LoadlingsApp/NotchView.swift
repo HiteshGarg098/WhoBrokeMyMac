@@ -35,7 +35,19 @@ struct NotchView: View {
             NotchShape(flare: side, corner: l.corner(state)).fill(.black)
             Group {
                 switch state {
-                case .asleep: Glow(strained: model.isSustained, still: still).frame(height: 7).frame(maxHeight: .infinity, alignment: .bottom)
+                case .asleep:
+                    ZStack {
+                        Glow(strained: model.isSustained, still: still).frame(height: 7).frame(maxHeight: .infinity, alignment: .bottom)
+                        // Still pictures, so this costs nothing while asleep.
+                        if model.awake.isOn {
+                            HStack {
+                                DotArt(rows: DotArt.watcher, pitch: 2, color: Palette.lit)
+                                Spacer()
+                                DotArt(rows: DotArt.cup, pitch: 2, color: Palette.lit)
+                            }
+                            .padding(.horizontal, l.isVirtual ? 14 : 9).padding(.bottom, l.isVirtual ? 0 : NotchLayout.lip)
+                        }
+                    }
                 case .surfacing, .peek: MiniView(model: model, still: still).padding(.top, l.headroom)
                 case .open: OpenView(model: model, still: still, showSettings: showSettings).padding(.top, l.headroom)
                 }
@@ -48,7 +60,7 @@ struct NotchView: View {
         .contentShape(Rectangle())
         .onTapGesture { if state != .open { open() } }
         .accessibilityElement(children: state == .open ? .contain : .ignore)
-        .accessibilityLabel(state == .open ? "Loadlings" : "Loadlings. \(model.headline). \(model.detail)")
+        .accessibilityLabel(state == .open ? "Loadlings" : "Loadlings. \(model.headline). \(model.detail)" + (model.awake.isOn ? " Keeping your Mac awake \(model.awakeUntil)." : ""))
         .accessibilityAddTraits(state == .open ? [] : .isButton)
         .accessibilityAction { if state != .open { open() } }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -85,9 +85,16 @@ public enum ProcessControl {
         return proc_pidinfo(k.pid, PROC_PIDTBSDINFO, 0, &b, size) != size || b.pbi_status != UInt32(SZOMB)
     }
 
+    /// A waiting shell ignores the usual request to stop. It does end when hung up on, which is what closing its terminal tab does.
+    private static func isShell(_ pid: pid_t) -> Bool {
+        var b = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &b, UInt32(b.count)) > 0 else { return false }
+        return ["zsh", "bash", "fish", "sh", "dash"].contains(String(cString: b).split(separator: "/").last.map(String.init) ?? "")
+    }
+
     /// Asks it to stop, or with `force` ends it at once. False if macOS refused.
     public static func stop(_ k: ProcessKey, force: Bool) -> Bool {
         guard k.pid > 1, k.pid != getpid(), isRunning(k) else { return false }
-        return kill(k.pid, force ? SIGKILL : SIGTERM) == 0
+        return kill(k.pid, force ? SIGKILL : isShell(k.pid) ? SIGHUP : SIGTERM) == 0
     }
 }

@@ -84,8 +84,10 @@ final class Stage {
         fly(&d, dt)
     }
 
+    enum Eyes { case normal, wide, closed }
+
     /// One large creature standing on a picture of its job. `way` is the side it slides in from, or 0 to grow in place.
-    func meet(_ d: inout Dots, _ a: Actor, scene: Scene, scared: Bool, way: Double, _ dt: Double?) {
+    func meet(_ d: inout Dots, _ a: Actor, scene: Scene, scared: Bool, way: Double, eyes: Eyes = .normal, _ dt: Double?) {
         if met?.id != a.id { met = (a.id, clock, met == nil ? 0 : way) }
         advance(dt)
         d.fill(Lamp.off)
@@ -99,7 +101,7 @@ final class Stage {
         d = box
         let mad = scared || a.isHot, p = pose(a, 0), shake = scared && dt != nil ? Int((sin(clock * 38)).rounded()) : 0
         let cx = (d.columns - 9 * z) / 2 + slide + shake
-        d.creature(Creature(a.id, angry: mad), x: cx, base: top + rise - (scared ? 0 : p.hop), color: mad ? Lamp.red : Lamp.lit, step: p.step, blink: p.blink, scale: z)
+        d.creature(Creature(a.id, angry: mad), x: cx, base: top + rise - (scared ? 0 : p.hop), color: mad ? Lamp.red : Lamp.lit, step: p.step, blink: eyes == .closed || (eyes == .normal && p.blink), scale: z)
         if scared { for i in 0..<4 {
             let u = (clock * 1.6 + Double(i) * 0.25).truncatingRemainder(dividingBy: 1), side = i % 2 == 1 ? 1.0 : -1.0
             d.set(Int(Double(cx) + 4.5 * Double(z) + side * (4.5 * Double(z) + 1 + u * 4)), Int(2 + u * 9), Lamp.lit)

@@ -26,7 +26,15 @@ public final class Sampler {
         }
         guard let last else { return nil }
         grouper.keep(now.processes)
-        return Comparison.snapshot(from: last, to: now, network: networkRates, identify: grouper.identify)
+        var s = Comparison.snapshot(from: last, to: now, network: networkRates, identify: grouper.identify)
+        var awake: [AppIdentity: Bool] = [:]
+        for (pid, screen) in AwakeReader.read() where pid != getpid() {
+            // Processes that can't be read belong to macOS.
+            let app = now.processes[pid].map { grouper.identify($0).app } ?? .macOS
+            awake[app] = (awake[app] ?? false) || screen
+        }
+        s.awake = awake.map { AwakeHolder(app: $0.key, screen: $0.value) }.sorted { ($0.app == .macOS ? 1 : 0, $0.app.name) < ($1.app == .macOS ? 1 : 0, $1.app.name) }
+        return s
     }
 
     private func readNetworkIfDue() -> NetworkSample? {

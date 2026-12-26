@@ -43,6 +43,7 @@ struct ProcessRow: Identifiable, Equatable {
     var key: ProcessKey?
     var path: String
     var intro: Introduction
+    var usage: Usage
     var value: Double
     var share: Double
     var isHot: Bool
@@ -52,14 +53,16 @@ struct ProcessRow: Identifiable, Equatable {
 @MainActor @Observable
 final class AppModel {
     enum Ask: Equatable {
-        case stop(ProcessRow), forceStop(ProcessRow), forceQuit(AppIdentity)
-        var verb: String { switch self { case .stop: "Stop"; case .forceStop: "Force stop"; case .forceQuit: "Force quit" } }
+        case quit(AppIdentity), stop(ProcessRow), forceStop(ProcessRow), forceQuit(AppIdentity)
+        var verb: String { switch self { case .quit: "Quit anyway"; case .stop: "Stop anyway"; case .forceStop: "Force stop"; case .forceQuit: "Force quit" } }
+        var keep: String { switch self { case .quit: "Keep it open"; case .stop: "Keep it running"; case .forceStop, .forceQuit: "Keep waiting" } }
     }
     struct Closing: Equatable {
         enum Target: Equatable { case app(AppIdentity), process(ProcessRow) }
         enum Stage { case waiting, stuck, refused }
         var target: Target
         var stage = Stage.waiting
+        var began = Date()
         var isApp: Bool { if case .app = target { true } else { false } }
         var name: String { switch target { case .app(let a): a.name; case .process(let p): p.intro.title } }
     }
@@ -74,6 +77,9 @@ final class AppModel {
     var resource = Resource.cpu { didSet { if resource != oldValue { order = []; rowOrder = []; arrange() } } }
     var layout: NotchLayout
     let settings: Settings
+    let awake = KeepAwake()
+    /// The Keep awake page is on show.
+    private(set) var isAwakePage = false
 
     /// The app being looked inside, the process introducing itself, and the question being asked.
     private(set) var drill: AppIdentity?
@@ -82,7 +88,8 @@ final class AppModel {
     private(set) var facts: String?
     /// The side the next creature slides in from: 1 is the right.
     private(set) var way = 0.0
-    private(set) var ask: Ask?
+    private(set) var ask: Ask? { didSet { if ask != oldValue { asked = .now } } }
+    @ObservationIgnored private var asked = Date.distantPast
     private(set) var closing: Closing?
     private(set) var burst: Burst?
     /// Minutes ago. Zero is now.
@@ -116,7 +123,9 @@ final class AppModel {
     func enter(_ new: NotchState) {
         let wasIdle = state == .asleep || state == .surfacing
         state = new
-        back = 0; drill = nil; meeting = nil; ask = nil; rows = []; intros = [:]; chosen = nil
+        back = 0; drill = nil; meeting = nil; ask = nil; rows = []; intros = [:]; chosen = nil; isAwakePage = false
+        // An old "hasn't closed" is no longer news. The app was probably kept open on purpose.
+        if let c = closing, c.stage != .waiting, c.began.timeIntervalSinceNow < -60 { dismissClosing() }
         if new == .open { resource = culprit?.resource ?? .cpu; order = []; arrange() }
         if wasIdle != (new == .asleep || new == .surfacing) { applyRate() }
     }
@@ -128,6 +137,7 @@ final class AppModel {
 
     func receive(_ s: Snapshot) {
         snapshot = s
+        awake.check()
         engine.ignored = Set(settings.ignored.keys)
         let surfaced = engine.update(s, at: now, frontmost: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         culprit = engine.current
@@ -204,13 +214,13 @@ final class AppModel {
         func hot(_ share: Double, _ i: Int) -> Bool { hotApp && (i == 0 || share > 0.4) }
         func row(_ p: ProcessUsage, _ i: Int) -> ProcessRow {
             let share = p.usage[resource] / sum
-            return ProcessRow(id: "\(p.pid)-\(p.started)", key: p.key, path: p.path, intro: introduce(p, drill), value: p.usage[resource],
+            return ProcessRow(id: "\(p.pid)-\(p.started)", key: p.key, path: p.path, intro: introduce(p, drill), usage: p.usage, value: p.usage[resource],
                               share: share, isHot: hot(share, i), activity: min(0.9, p.usage.cpu / engine.limits.cpu))
         }
         var all = ranked.enumerated().map { row($1, $0) }
         let rest = app.usage[resource] - ranked.reduce(0) { $0 + $1.usage[resource] }
         if drill == .macOS, rest > 0 {
-            all.append(ProcessRow(id: "private", path: "", intro: Introduction(title: "Private processes", scene: .what, says: ""),
+            all.append(ProcessRow(id: "private", path: "", intro: Introduction(title: "Private processes", scene: .what, says: ""), usage: Usage(),
                                   value: rest, share: rest / sum, isHot: hot(rest / sum, 1), activity: 0.2))
         }
         // The top few hold their places on the stage; the rest follow in order.
@@ -235,6 +245,7 @@ final class AppModel {
 
     func look(inside id: String) {
         guard back == 0, let app = snapshot?.apps.first(where: { $0.app.id == id })?.app else { return }
+        isAwakePage = false
         drill = app; meeting = nil; ask = nil; rowOrder = []; chosen = nil
         arrange()
     }
@@ -262,19 +273,40 @@ final class AppModel {
 
     /// One step back. False when there is nowhere left to go.
     @discardableResult func goBack() -> Bool {
-        if ask != nil { ask = nil } else if closing?.stage != .waiting, closing != nil { dismissClosing() }
+        if ask != nil { ask = nil } else if isAwakePage { isAwakePage = false } else if closing?.stage != .waiting, closing != nil { dismissClosing() }
         else if meeting != nil { meeting = nil } else if drill != nil { drill = nil; rows = [] }
         else if back > 0 { back = 0 } else { return false }
         chosen = nil
         return true
     }
 
+    // MARK: Keep awake
+
+    func showAwake() { isAwakePage = true; back = 0; chosen = nil }
+    func keepAwake(hours: Double?) { awake.start(hours: hours, screen: settings.awakeScreen) }
+    var holders: [AwakeHolder] { snapshot?.awake ?? [] }
+    var awakeUntil: String { awake.until.map { "until " + $0.formatted(date: .omitted, time: .shortened) } ?? "until you turn it off" }
+
+    var awakeSays: String {
+        if awake.isOn { return "I'm keeping your Mac awake \(awake.until == nil ? "until you turn me off" : awakeUntil)." }
+        return Self.awakeSentence(holders.map(\.app.name))
+    }
+    static func awakeSentence(_ names: [String]) -> String {
+        switch names.count {
+        case 0: "Nothing is keeping your Mac awake. It can sleep as usual."
+        case 1: "\(names[0]) is keeping your Mac awake."
+        case 2: "\(names[0]) and \(names[1]) are keeping your Mac awake."
+        default: "\(names[0]), \(names[1]) and \(names.count - 2) more are keeping your Mac awake."
+        }
+    }
+
     /// Returns false for keys Loadlings has no use for.
     func press(_ code: UInt16, shift: Bool = false, command: Bool = false) -> Bool {
+        if isAwakePage, code != 53 { return false }
         switch code {
         case 53: if !goBack() { onDone() }
         case 36, 76:
-            if ask != nil { confirm() }
+            if ask != nil { answerYes() }
             else if meeting == nil, let id = chosen { if drill == nil { look(inside: id) } else if let r = rows.first(where: { $0.id == id }) { meet(r) } }
             else { return false }
         case 123, 124:
@@ -289,7 +321,7 @@ final class AppModel {
             if meeting == nil, ask == nil, drill != nil { choose(code == 125 ? 1 : -1) } else { return false }
         case 51 where command:
             if ask != nil || closing != nil { return true }
-            if let m = meeting { askToStop(m) } else if let drill, canQuit(drill) { quit(drill) } else { return false }
+            if let m = meeting { askToStop(m) } else if let drill, canQuit(drill) { askToQuit(drill) } else { return false }
         default:
             // The number row, 1 to 6.
             guard let n = [18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5][Int(code)], ask == nil, !command else { return false }
@@ -317,7 +349,18 @@ final class AppModel {
     func canQuit(_ app: AppIdentity) -> Bool { !Self.running(app).isEmpty }
     func canStop(_ r: ProcessRow) -> Bool { r.key != nil && r.intro.ifStopped != nil && drill.map(Self.isProtected) == false }
 
-    func quit(_ app: AppIdentity) { close(.app(app), force: false) }
+    func askToQuit(_ app: AppIdentity) { if canQuit(app) { ask = .quit(app) } }
+
+    /// What the creature says while a question is being asked: who, on what scene, and what would be lost.
+    var warning: (id: String, scene: Scene, says: String)? {
+        switch ask {
+        case .quit(let a): (a.id, .boss, "If you quit me, all my windows close and anything running in them stops. I might not ask about unsaved work.")
+        case .forceQuit(let a): (a.id, .boss, "If you force me to quit, I close at once. Anything you haven't saved is lost.")
+        case .stop(let r): (r.id, r.intro.scene, "If you stop me, \(r.intro.ifStopped ?? "")")
+        case .forceStop(let r): (r.id, r.intro.scene, "If you force me to stop, I end at once and can't save anything. Then \(r.intro.ifStopped ?? "")")
+        case nil: nil
+        }
+    }
 
     func askToStop(_ r: ProcessRow) {
         guard canStop(r) else { return }
@@ -325,14 +368,18 @@ final class AppModel {
         ask = .stop(r)
     }
 
+    /// Yes, from a button or Return. The second half of a double-click doesn't count, wherever it lands.
+    func answerYes() { if asked.timeIntervalSinceNow < -0.6 { confirm() } }
+
     /// The person said yes.
     func confirm() {
         guard let ask else { return }
         self.ask = nil
         switch ask {
+        case .quit(let a): close(.app(a), force: false)
         case .stop(let r):
             // Stopping an app's main process is quitting the app, so do it the polite way.
-            if let drill, r.intro.scene == .boss, canQuit(drill) { quit(drill) } else { close(.process(r), force: false) }
+            if let drill, r.intro.scene == .boss, canQuit(drill) { close(.app(drill), force: false) } else { close(.process(r), force: false) }
         case .forceStop(let r): close(.process(r), force: true)
         case .forceQuit(let a): close(.app(a), force: true)
         }
@@ -368,9 +415,12 @@ final class AppModel {
         guard accepted || isGone() else { closing?.stage = .refused; return }
         watching = Task { [weak self] in
             let start = Date()
+            var shown = force
             while !isGone() {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard let self, !Task.isCancelled else { return }
+                // Still here after a second, so it may be asking about unsaved work. Bring that question into view.
+                if !shown, Date().timeIntervalSince(start) > 1 { shown = true; for a in apps { a.activate() } }
                 if Date().timeIntervalSince(start) > 5, closing?.stage == .waiting { closing?.stage = .stuck }
             }
             self?.finished(target)
@@ -395,10 +445,14 @@ final class AppModel {
 
     /// The panel's title and the line beneath it.
     var title: (String, String) {
+        if isAwakePage { return ("Keep awake", awake.isOn ? "On \(awakeUntil)" : "Off") }
         switch ask {
-        case .stop(let r): return ("Stop \(r.intro.title)?", "Part of \(drill?.name ?? "an app"), process \(r.key?.pid ?? 0)")
-        case .forceStop(let r): return ("Force stop \(r.intro.title)?", "It ends at once. Unsaved work will be lost.")
-        case .forceQuit(let a): return ("Force quit \(a.name)?", "Unsaved work will be lost.")
+        case .quit(let a):
+            let n = snapshot?.apps.first { $0.app == a }?.processes.count ?? 0
+            return (a.name, n > 1 ? "\(n) processes will close." : "1 process will close.")
+        case .stop(let r): return (r.intro.title, "Part of \(drill?.name ?? "an app"), process \(r.key?.pid ?? 0)")
+        case .forceStop(let r): return (r.intro.title, "It ends at once. Unsaved work will be lost.")
+        case .forceQuit(let a): return (a.name, "Unsaved work will be lost.")
         case nil: break
         }
         if let c = closing {
@@ -417,8 +471,8 @@ final class AppModel {
         }
         if let m = meeting { return (m.intro.title, "Part of \(drill?.name ?? "an app"), \(resource.format(m.value)) \(resource.title)") }
         if let drill {
-            let v = snapshot?.apps.first { $0.app == drill }?.usage[resource] ?? 0
-            return (drill.name, "\(resource.format(v)) \(resource.title)" + (resource == .energy ? ", estimated" : "") + (settings.ignored[drill.id] == nil ? "" : ". Alerts are off"))
+            let n = (snapshot?.apps.first { $0.app == drill }?.processes.count ?? 0) + (drill == .macOS ? snapshot?.hiddenProcessCount ?? 0 : 0)
+            return (drill.name, (n == 1 ? "1 process" : "\(n) processes") + (settings.ignored[drill.id] == nil ? "" : ". Alerts are off"))
         }
         if back > 0 {
             guard let past else { return ("No readings", "Loadlings wasn't watching \(back) min ago.") }
@@ -459,9 +513,29 @@ final class AppModel {
         return "Whole Mac: \(Resource.cpu.format(s.total.cpu)) CPU, \(formatBytes(s.total.memory)) memory"
     }
 
-    var overallForResource: String {
+    /// What the resource buttons show: the whole Mac, the app being looked inside, or the process being met.
+    var shownUsage: Usage {
+        if let meeting { return meeting.usage }
+        if let drill { return snapshot?.apps.first { $0.app == drill }?.usage ?? Usage() }
+        return total
+    }
+
+    /// The bar's name: the whole Mac, or one app's part of it.
+    var barTitle: String { drill.map { Self.possessive($0.name) + " share of your Mac" } ?? "Whole Mac" }
+    static func possessive(_ name: String) -> String { name + (name.hasSuffix("s") ? "'" : "'s") }
+
+    var barDetail: String {
         guard let s = snapshot else { return "" }
         if s.unavailable.contains(resource) { return "Unavailable" }
+        if drill != nil {
+            let v = resource.format(shownUsage[resource])
+            return switch resource {
+            case .cpu, .gpu: "\(v) of \(resource.title)"
+            case .memory: "\(v) of \(formatBytes(s.memoryCapacity))"
+            case .energy: "\(v), estimated. Full bar is the last hour's peak, \(resource.format(capacity))"
+            default: "\(v) now. Full bar is the last hour's peak, \(resource.format(capacity))"
+            }
+        }
         let v = resource.format(total[resource])
         return switch resource {
         case .cpu, .gpu: "\(v) of \(resource.title) used"

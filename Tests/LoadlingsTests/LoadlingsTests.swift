@@ -249,6 +249,26 @@ func chromeHelpersSayWhatTheyAreFor(arguments: [String], title: String) {
     #expect(!ProcessControl.isRunning(key) && !ProcessControl.stop(ProcessKey(pid: 1, started: 0), force: false))
 }
 
+@Test func aWaitingShellReallyStops() throws {
+    var pid: pid_t = 0
+    // A shell only ignores requests when it has a terminal, so give it one through `script`.
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/script"); p.arguments = ["-q", "/dev/null", "/bin/zsh", "-f", "-i"]
+    p.standardInput = Pipe(); p.standardOutput = Pipe(); try p.run()
+    defer { p.terminate() }
+    for _ in 0..<40 where pid == 0 {
+        usleep(50_000)
+        var kids = [pid_t](repeating: 0, count: 8)
+        if proc_listchildpids(p.processIdentifier, &kids, 32) > 0 { pid = kids[0] }
+    }
+    usleep(800_000)
+    var u = rusage_info_v0()
+    _ = withUnsafeMutablePointer(to: &u) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V0, $0) } }
+    let key = ProcessKey(pid: pid, started: u.ri_proc_start_abstime)
+    #expect(ProcessControl.isRunning(key) && ProcessControl.stop(key, force: false))
+    for _ in 0..<40 where ProcessControl.isRunning(key) { usleep(50_000) }
+    #expect(!ProcessControl.isRunning(key))
+}
+
 // MARK: History
 
 @Test func aMinuteIsAveragedByTime() {
@@ -265,6 +285,27 @@ func chromeHelpersSayWhatTheyAreFor(arguments: [String], title: String) {
     #expect(h.moment(minutesAgo: 10, at: 600) != nil && h.moment(minutesAgo: 5, at: 600) == nil)
     h.add(reading("a", cpu: 0.1), at: 4000, culprit: nil)
     #expect(h.moment(minutesAgo: 66, at: 4000) == nil && h.peak(.cpu) == 0.1)
+}
+
+// MARK: Keep awake
+
+@Test func namesWhoIsKeepingTheMacAwake() {
+    func a(_ type: String, _ name: String = "x", for pid: Int? = nil, level: Int = 255) -> [String: Any] {
+        var d: [String: Any] = ["AssertType": type, "Process Name": name, "AssertLevel": level]
+        if let pid { d["AssertionOnBehalfOfPID"] = pid }
+        return d
+    }
+    let r = AwakeReader.holders([
+        1: [a("PreventUserIdleSystemSleep", "powerd")], 2: [a("UserIsActive", "WindowServer")], 3: [a("PreventUserIdleSystemSleep", "coreaudiod", for: 30)],
+        4: [a("PreventUserIdleSystemSleep"), a("PreventUserIdleDisplaySleep")], 5: [a("PreventUserIdleSystemSleep", level: 0)],
+    ])
+    #expect(r == [30: false, 4: true])
+}
+@MainActor @Test func keepAwakeWords() {
+    #expect(AppModel.awakeSentence(["Chrome"]) == "Chrome is keeping your Mac awake.")
+    #expect(AppModel.awakeSentence(["A", "B"]) == "A and B are keeping your Mac awake." && AppModel.awakeSentence(["A", "B", "C", "D"]).contains("A, B and 2 more"))
+    #expect(KeepAwake.isLow(20) && !KeepAwake.isLow(21) && !KeepAwake.isLow(nil))
+    #expect(AppModel.possessive("Loadlings") == "Loadlings'" && AppModel.possessive("Google Chrome") == "Google Chrome's")
 }
 
 // MARK: Panel

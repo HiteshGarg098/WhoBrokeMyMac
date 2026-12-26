@@ -69,6 +69,7 @@ let header = pad("", 26) + ["CPU", "Memory", "GPU", "Energy*", "Network", "Disk"
     var keep = Set<AppIdentity>()
     for r in Resource.allCases { keep.formUnion(s.ranked(by: r).prefix(4).map(\.app)) }
     for a in s.apps.filter({ keep.contains($0.app) }).sorted(by: { $0.usage.cpu > $1.usage.cpu }) { print(row(a.app.name, a.usage, s.unavailable)) }
+    if !s.awake.isEmpty { print("\nKeeping your Mac awake: " + s.awake.map(\.app.name).joined(separator: ", ")) }
     print("\nMemory \(formatBytes(s.total.memory)) of \(formatBytes(s.memoryCapacity)), pressure \(s.pressure), swap \(formatBytes(s.swapUsed)). "
         + "\(s.hiddenProcessCount) private processes are estimated under macOS.\n* Energy is an estimate and covers readable processes only.\n")
 }

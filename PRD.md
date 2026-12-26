@@ -69,6 +69,15 @@ Open closes on Escape, a click outside, or the shortcut. Surfacing never takes k
 
 **One CPU scale.** 100% always means the whole Mac, so app figures add up to the overall figure. Activity Monitor instead counts 100% per core, so its per-app numbers are higher: 210% there is 21% here on a 10-core Mac.
 
+**What stays on other pages.** The panel never changes size, but it shows only what helps on that page:
+
+| Page | Bar | Resource buttons |
+|---|---|---|
+| All apps | Whole Mac | Whole Mac |
+| Inside an app | That app's share of the Mac, bright, with other use dim | That app's figures |
+| Meeting a process | None | That process's figures |
+| Quit or stop warning, Keep awake | None | None |
+
 ### 3.3 Drilling in
 
 Clicking a creature looks inside the app. Its processes appear as their own creatures and labelled columns, with a readable list beside them showing name, process ID and usage. Example: Terminal → `node` 14%, `python3` 3%.
@@ -96,12 +105,24 @@ Clicking a creature looks inside the app. Its processes appear as their own crea
 
 ### 3.4 Actions
 
-- **Quit** asks the app to close normally, so it can prompt about unsaved work.
+- **Quit** always warns first: the creature turns red and says what would close. The button that asked disappears, and the answers sit under the speech bubble: **Keep it open** and **Quit anyway**. Then the app is asked to close normally, so it can prompt about unsaved work. If it is still open after a second, it comes to the front so its question can be seen. Not every app asks, and the warning says so.
+- The second half of a double-click never counts as an answer.
+- Terminal shells ignore the normal request to stop, so they are hung up on instead, as closing a terminal tab does.
 - **Force quit** appears if the app hasn't closed after 5 seconds. It always asks for confirmation and warns that unsaved work will be lost.
-- Individual processes can be stopped from the drill-in view. **Stop** opens that process's introduction with its creature red, shaking and saying what would be lost, beside **Cancel** and **Stop**.
+- Individual processes can be stopped from the drill-in view. **Stop** opens that process's introduction with its creature red, shaking and saying what would be lost, above **Keep it running** and **Stop anyway**. Force quit and force stop offer **Keep waiting** instead.
 - Stopping an app's main process closes the whole app, and the warning says so.
 - macOS system processes and Loadlings itself never show these actions.
 - On success the creature bursts into dots.
+
+### 3.5 Keep awake
+
+The cup at the top right answers "who is keeping my Mac awake?" and lets you do the same.
+
+- **Who:** names the apps asking macOS not to sleep, and opens any of them. Sound is credited to the app playing it. macOS's own "the screen is on" request is left out.
+- **Switch:** 1 hour, 2 hours or until turned off. The screen can still turn off unless Settings says otherwise.
+- **Never forgotten:** while it is on, a wide-eyed loadling and a cup sit either side of the notch.
+- **Ends by itself:** when time is up, at 20% battery when unplugged, or if Loadlings quits.
+- **Limit:** closing the lid normally still puts the Mac to sleep, and the page says so.
 
 ## 4. Visual design
 
@@ -203,7 +224,7 @@ Tested on 26 December 2026 on an M5 Mac with 16 GB of memory and macOS 26.6, wit
 
 Measured for the data engine alone on 26 December 2026: 0.29% of one core at the asleep rate, 2.13% at the open rate, and 6 MB of memory. The interface must fit in what remains.
 
-Measured for the finished app on 26 December 2026: 0.37% to 0.39% of one core and 13 MB asleep; 4.0% to 6.5% and 25 to 65 MB open.
+Measured for the finished app on 26 December 2026: 0.37% to 0.39% of one core and 13 MB asleep; 4.0% to 6.5% and 25 to 65 MB open. Processor use after Keep awake was added: 0.31% asleep and 3.4% open.
 
 Loadlings appears among the creatures like any other app.
 
@@ -214,6 +235,8 @@ No network requests, no analytics, and no usage data written to disk. Only setti
 ## 8. Settings
 
 Kept to one small window: launch at login, keyboard shortcut, alert sensitivity (sustained / glow only), ignored apps, and which screen to use.
+
+Keep awake has one setting: keep the screen on too. It is off by default.
 
 ## 9. Distribution
 

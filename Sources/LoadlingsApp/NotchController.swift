@@ -67,6 +67,7 @@ final class NotchController {
             return model.press(e.keyCode, shift: e.modifierFlags.contains(.shift), command: e.modifierFlags.contains(.command))
         }
         model.onDone = { [weak self] in self?.go(.asleep) }
+        model.awake.onChange = { [weak self] in self?.applyAwake() }
         settings.onChange = { [weak self] in self?.applySettings() }
         applySettings()
         model.onSurface = { [weak self] in self?.surface() }
@@ -98,10 +99,19 @@ final class NotchController {
             registered = settings.shortcut
             settings.shortcutIsTaken = !HotKey.register(settings.shortcut)
         }
+        model.awake.setScreen(settings.awakeScreen)
         followScreen()
     }
 
+    private func applyAwake() {
+        model.layout.wing = model.awake.isOn ? NotchLayout.wingWidth : 0
+        if model.state == .asleep { place() }
+    }
+
     func toggle() { go(model.state == .open ? .asleep : .open) }
+
+    /// Clicks elsewhere that closed the panel. The self-test uses this to tell a person at the Mac from a fault.
+    private(set) var outsideClicks = 0
 
     func go(_ new: NotchState) {
         pending?.cancel()
@@ -116,7 +126,7 @@ final class NotchController {
             panel.acceptsKeys = true
             panel.makeKeyAndOrderFront(nil)
             outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-                MainActor.assumeIsolated { self?.go(.asleep) }
+                MainActor.assumeIsolated { self?.outsideClicks += 1; self?.go(.asleep) }
             }
         } else if old == .open {
             if let outside { NSEvent.removeMonitor(outside) }
@@ -167,7 +177,8 @@ final class NotchController {
     /// Moves to the screen being used, but only while asleep.
     private func followScreen() {
         guard let s = settings.screen.screen else { return }
-        let now = NotchLayout(s, forceVirtual: forceVirtual)
+        var now = NotchLayout(s, forceVirtual: forceVirtual)
+        now.wing = model.layout.wing
         guard now != model.layout, model.state == .asleep || !NSScreen.screens.contains(where: { $0.frame == model.layout.screen }) else { return }
         model.layout = now
         place()

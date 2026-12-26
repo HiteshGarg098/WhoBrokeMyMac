@@ -8,6 +8,9 @@ struct NotchLayout: Equatable {
     /// The hardware notch, or the pill drawn in its place.
     var notch: CGRect
     var isVirtual: Bool
+    /// Room on each side of a real notch for the creature and cup shown while Keep awake is on.
+    var wing: CGFloat = 0
+    static let wingWidth: CGFloat = 30
 
     static let lip: CGFloat = 7, flare: CGFloat = 12
 
@@ -33,7 +36,7 @@ struct NotchLayout: Equatable {
     func size(_ state: NotchState) -> CGSize {
         let wide = screen.width - 40
         return switch state {
-        case .asleep: CGSize(width: notch.width, height: notch.height + (isVirtual ? 0 : Self.lip))
+        case .asleep: CGSize(width: notch.width + (isVirtual ? 0 : wing * 2), height: notch.height + (isVirtual ? 0 : Self.lip))
         case .surfacing: CGSize(width: min(420, wide), height: headroom + 78)
         case .peek: CGSize(width: min(420, wide), height: headroom + 104)
         case .open: CGSize(width: min(680, wide), height: headroom + 506)

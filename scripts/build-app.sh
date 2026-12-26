@@ -2,6 +2,9 @@
 # Builds build/Loadlings.app, signed for this Mac only.
 set -e
 cd "$(dirname "$0")/.."
+# The standalone command line tools can crash while compiling this, so use Xcode when it is installed.
+XCODE=/Applications/Xcode.app/Contents/Developer
+if [ -z "$DEVELOPER_DIR" ] && [ -d "$XCODE" ]; then export DEVELOPER_DIR="$XCODE"; fi
 swift build -c release --product LoadlingsApp
 APP=build/Loadlings.app
 rm -rf "$APP"

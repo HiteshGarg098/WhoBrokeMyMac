@@ -11,21 +11,28 @@ struct OpenView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.frame(height: 54, alignment: .top)
-            HStack {
-                Text("Whole Mac").fontWeight(.semibold)
-                Spacer()
-                Text(model.overallForResource)
+            // The bar is about usage, so it leaves when a process introduces itself, and the resource buttons leave too when a
+            // question is being asked. What remains takes up the room, so the panel never changes size.
+            let bare = model.ask != nil || model.isAwakePage, short = bare || model.meeting != nil
+            if !short {
+                HStack {
+                    Text(model.barTitle).fontWeight(.semibold)
+                    Spacer()
+                    Text(model.barDetail)
+                }
+                .font(.system(size: 13)).foregroundStyle(.white).lineLimit(1).frame(height: 16).padding(.top, 12)
+                .accessibilityElement(children: .combine)
+                DotDisplay { d, _ in bar(&d) }.frame(height: 15).padding(.top, 5).accessibilityHidden(true)
             }
-            .font(.system(size: 13)).foregroundStyle(.white).padding(.top, 12)
-            .accessibilityElement(children: .combine)
-            DotDisplay { d, _ in bar(&d) }.frame(height: 15).padding(.top, 5).accessibilityHidden(true)
             Group {
-                if let m = model.meeting { MeetView(model: model, who: m, stage: stage, rate: rate) }
+                if model.isAwakePage { AwakeView(model: model, stage: stage, rate: rate) }
+                else if let w = model.warning { WarnView(model: model, id: w.id, scene: w.scene, says: w.says, stage: stage, rate: rate) }
+                else if let m = model.meeting { MeetView(model: model, who: m, stage: stage, rate: rate) }
                 else if model.drill != nil { drill }
                 else { VStack(spacing: 10) { columns.frame(height: 238); TimelineStrip(model: model) } }
             }
-            .frame(height: 292, alignment: .top).padding(.top, 14)
-            resources.padding(.top, 12)
+            .frame(height: 292 + (short ? 48 : 0) + (bare ? 52 : 0), alignment: .top).padding(.top, 14)
+            if !bare { resources.padding(.top, 12) }
         }
         .monospacedDigit()
         .padding(.horizontal, 26).padding(.top, 12)
@@ -36,7 +43,9 @@ struct OpenView: View {
     private var header: some View {
         let (title, detail) = model.title
         return HStack(alignment: .top, spacing: 8) {
-            if model.drill != nil, model.ask == nil, model.closing == nil {
+            if model.isAwakePage { BackArrow(label: "Back to all apps") { model.goBack() } }
+            else if model.ask != nil { BackArrow(label: "Back, without closing anything") { model.goBack() } }
+            else if model.drill != nil, model.closing == nil {
                 BackArrow(label: model.meeting == nil ? "Back to all apps" : "Back to \(model.drill?.name ?? "the app")") { model.goBack() }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -49,9 +58,9 @@ struct OpenView: View {
     }
 
     @ViewBuilder private var actions: some View {
-        if let ask = model.ask {
-            Pill("Cancel") { model.goBack() }
-            Pill(ask.verb, .danger) { model.confirm() }
+        if model.isAwakePage {
+        } else if model.ask != nil {
+            // The answers sit under the creature's warning, so they can't be mistaken for the button that asked.
         } else if let c = model.closing {
             if c.stage == .stuck {
                 Pill("Wait") { model.dismissClosing() }
@@ -61,12 +70,17 @@ struct OpenView: View {
             if model.canStop(m) { Pill("Stop", .main) { model.askToStop(m) } }
         } else if let app = model.drill {
             if !AppModel.isProtected(app) || app == .macOS { Pill(model.settings.ignored[app.id] == nil ? "Ignore" : "Stop ignoring") { model.toggleIgnore(app) }.help("Turn alerts about \(app.name) off or on") }
-            if model.canQuit(app) { Pill("Quit", .main) { model.quit(app) } }
+            if model.canQuit(app) { Pill("Quit", .main) { model.askToQuit(app) } }
         } else if model.back == 0 {
             if let c = model.culprit {
-                if model.canQuit(c.app) { Pill("Quit", .main) { model.quit(c.app) }.accessibilityLabel("Quit \(c.app.name)") }
+                if model.canQuit(c.app) { Pill("Quit", .main) { model.askToQuit(c.app) }.accessibilityLabel("Quit \(c.app.name)") }
                 else { Pill("Look inside", .main) { model.look(inside: c.app.id) } }
             }
+            Button { model.showAwake() } label: {
+                DotArt(rows: DotArt.cup, pitch: 2.1, color: model.awake.isOn ? Palette.lit : Palette.soft).frame(width: 32, height: 32)
+                    .background(model.awake.isOn ? Color(white: 0.25) : .clear, in: Circle()).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help("Keep awake").accessibilityLabel(model.awake.isOn ? "Keep awake, on \(model.awakeUntil)" : "Keep awake, off")
             Button(action: showSettings) { Image(systemName: "gearshape.fill").font(.system(size: 14)).foregroundStyle(Palette.soft).frame(width: 32, height: 32).contentShape(Rectangle()) }
                 .buttonStyle(.plain).help("Settings").accessibilityLabel("Settings")
         }
@@ -77,13 +91,19 @@ struct OpenView: View {
     private func bar(_ d: inout Dots) {
         d.fill(Lamp.offBar)
         var run = 0.0
-        let sum = max(model.columns.reduce(0) { $0 + $1.value }, .leastNonzeroMagnitude), inside = model.drill?.id
-        // An app too small for its own column still sits inside "Other apps".
+        let sum = max(model.columns.reduce(0) { $0 + $1.value }, .leastNonzeroMagnitude)
+        if model.drill != nil {
+            // This app first and bright, then everything else in use, dimly.
+            let r = model.resource, scale = Double(d.columns) / model.capacity, mine = model.shownUsage[r], hot = model.culprit?.app == model.drill && model.culprit?.resource == r
+            let own = mine * scale >= 0.02 ? max(1, Int((mine * scale).rounded())) : 0
+            for x in 0..<min(d.columns, max(own, Int((model.total[r] * scale).rounded()))) { for y in 0..<d.rows { d.set(x, y, x >= own ? Lamp.dim : hot ? Lamp.red : Lamp.lit) } }
+            return
+        }
         for (n, c) in model.columns.sorted(by: { $0.value > $1.value }).enumerated() {
             let from = Int((run / model.capacity * Double(d.columns)).rounded())
             run += c.value * min(1, model.total[model.resource] / sum)
             let to = Int((run / model.capacity * Double(d.columns)).rounded())
-            let color = c.isHot ? Lamp.red : inside == nil ? (n % 2 == 0 ? Lamp.lit : Lamp.alt) : c.id == inside ? Lamp.lit : Lamp.dim
+            let color = c.isHot ? Lamp.red : n % 2 == 0 ? Lamp.lit : Lamp.alt
             for x in from..<max(from, to) { for y in 0..<d.rows { d.set(x, y, color) } }
         }
     }
@@ -171,7 +191,7 @@ struct OpenView: View {
 
     private func value(_ r: Resource) -> String {
         guard let s = model.snapshot else { return "" }
-        return s.unavailable.contains(r) ? "n/a" : r.format(model.total[r])
+        return s.unavailable.contains(r) ? "n/a" : r.format(model.shownUsage[r])
     }
 }
 
@@ -214,33 +234,22 @@ struct MeetView: View {
     let rate: Double
     @State private var hovered: String?
 
-    private var scared: Bool {
-        switch model.ask { case .stop, .forceStop: true; default: false }
-    }
-
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
             DotDisplay(rate: rate) { d, dt in
-                stage.meet(&d, Actor(id: who.id, share: 1, isHot: who.isHot, activity: who.activity), scene: who.intro.scene, scared: scared, way: model.way, dt)
+                stage.meet(&d, Actor(id: who.id, share: 1, isHot: who.isHot, activity: who.activity), scene: who.intro.scene, scared: false, way: model.way, dt)
             }
             .frame(width: 250).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(scared ? "If you stop me, \(who.intro.ifStopped ?? "")" : who.intro.says)
-                    .font(.system(size: 17, weight: .bold)).foregroundStyle(.black).fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 13).padding(.trailing, 16).padding(.leading, 28)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Bubble().fill(scared ? Palette.red : Palette.lit))
-                    .padding(.leading, -12)
-                if !scared {
-                    VStack(alignment: .leading, spacing: 9) {
-                        if !who.intro.isRecognised { fact("What Loadlings can tell", model.facts ?? "Checking who made it.") }
-                        if let busy = who.intro.busyWhen { fact("Busy when", busy + ".") }
-                        if let stop = who.intro.ifStopped { fact("If you stop it", stop.prefix(1).uppercased() + stop.dropFirst()) }
-                    }
-                    .padding(.top, 14).padding(.leading, 4)
-                    Spacer(minLength: 8)
-                    if model.lineUp.count > 1 { line }
+                Speech(who.intro.says, color: Palette.lit)
+                VStack(alignment: .leading, spacing: 9) {
+                    if !who.intro.isRecognised { fact("What Loadlings can tell", model.facts ?? "Checking who made it.") }
+                    if let busy = who.intro.busyWhen { fact("Busy when", busy + ".") }
+                    if let stop = who.intro.ifStopped { fact("If you stop it", stop.prefix(1).uppercased() + stop.dropFirst()) }
                 }
+                .padding(.top, 14).padding(.leading, 4)
+                Spacer(minLength: 8)
+                if model.lineUp.count > 1 { line }
             }
         }
     }
@@ -278,6 +287,46 @@ struct MeetView: View {
                 .accessibilityLabel(r.intro.title).accessibilityAddTraits(here ? .isSelected : [])
             }
         }
+    }
+}
+
+/// The creature, frightened, saying what would be lost. Shown for every question about quitting or stopping.
+struct WarnView: View {
+    let model: AppModel
+    let id: String, scene: LoadlingsCore.Scene, says: String
+    let stage: Stage
+    let rate: Double
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 24) {
+            DotDisplay(rate: rate) { d, dt in
+                stage.meet(&d, Actor(id: id, share: 1, isHot: true, activity: 0.2), scene: scene, scared: true, way: 0, dt)
+            }
+            .frame(width: 250).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 14) {
+                Speech(says, color: Palette.red)
+                if let ask = model.ask {
+                    HStack(spacing: 8) {
+                        Pill(ask.keep) { model.goBack() }
+                        Pill(ask.verb, .danger) { model.answerYes() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct Speech: View {
+    let says: String, color: Color
+    init(_ says: String, color: Color) { self.says = says; self.color = color }
+
+    var body: some View {
+        Text(says)
+            .font(.system(size: 17, weight: .bold)).foregroundStyle(.black).fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 13).padding(.trailing, 16).padding(.leading, 28)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Bubble().fill(color))
+            .padding(.leading, -12)
     }
 }
 

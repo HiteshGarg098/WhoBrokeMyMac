@@ -3,6 +3,8 @@ import Foundation
 /// The small dot animation of a process's job.
 public enum Scene: String, CaseIterable, Sendable {
     case page, wave, boss, net, build, type, chat, draw, plot, music, what, beat, store
+    /// A cup of coffee, cold and then steaming.
+    case cup, brew
 }
 
 /// What a process says about itself.

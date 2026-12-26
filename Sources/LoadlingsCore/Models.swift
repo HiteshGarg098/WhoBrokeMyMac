@@ -138,6 +138,8 @@ public struct Snapshot: Codable, Sendable {
     public var hiddenProcessCount: Int
     public var unavailable: [Resource]
     public var onBattery = false
+    /// Apps stopping the Mac from sleeping, leaving out Loadlings itself.
+    public var awake: [AwakeHolder] = []
 
     public func ranked(by r: Resource) -> [AppUsage] {
         apps.filter { $0.usage[r] > 0 }.sorted { $0.usage[r] > $1.usage[r] }

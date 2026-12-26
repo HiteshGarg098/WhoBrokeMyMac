@@ -49,6 +49,8 @@ final class Settings {
     /// App id to name.
     var ignored: [String: String] { didSet { store.set(ignored, forKey: "ignored"); onChange() } }
     var glowOnly: Bool { didSet { store.set(glowOnly, forKey: "glowOnly"); onChange() } }
+    /// Keep awake keeps the screen on too.
+    var awakeScreen: Bool { didSet { store.set(awakeScreen, forKey: "awakeScreen"); onChange() } }
     var screen: ScreenChoice { didSet { store.set(screen.rawValue, forKey: "screen"); onChange() } }
     var shortcut: Shortcut { didSet { store.set(try? JSONEncoder().encode(shortcut), forKey: "shortcut"); onChange() } }
     /// Another app already holds the shortcut.
@@ -58,6 +60,7 @@ final class Settings {
         self.store = store
         ignored = store.dictionary(forKey: "ignored") as? [String: String] ?? [:]
         glowOnly = store.bool(forKey: "glowOnly")
+        awakeScreen = store.bool(forKey: "awakeScreen")
         screen = store.string(forKey: "screen").flatMap(ScreenChoice.init) ?? .active
         shortcut = store.data(forKey: "shortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? .standard
     }
@@ -124,6 +127,9 @@ struct SettingsView: View {
                     }
                 }
             } header: { Text("Alerts") }
+            Section {
+                Toggle("Keep the screen on too", isOn: $settings.awakeScreen)
+            } header: { Text("Keep awake") }
         }
         .formStyle(.grouped)
         .frame(width: 440).fixedSize()
