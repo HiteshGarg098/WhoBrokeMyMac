@@ -347,6 +347,34 @@ func chromeHelpersSayWhatTheyAreFor(arguments: [String], title: String) {
     #expect(interruptions(&e, reading("a", memory: 9), from: 9105, to: 9800).isEmpty)
     #expect(interruptions(&e, reading("a", memory: 9, pressure: .warning), from: 9805, to: 9900) == [9865])
 }
+/// One reading a minute, oldest first, in GB. A nil is a gap.
+private func hour(_ gb: [Double?], name: String = "a") -> History {
+    var h = History()
+    for (i, v) in gb.enumerated() { if let v { h.add(reading(name, memory: v * 1_073_741_824), at: Double(i) * 60, culprit: nil) } }
+    return h
+}
+@Test func steadyGrowthIsMentionedOnce() {
+    let climb = (0..<61).map { Optional(2 + Double($0) / 20) }
+    var w = GrowthWatch()
+    let g = w.update(hour(climb), at: 3600)
+    #expect(g?.app.id == "a" && g?.minutes == 60 && abs((g?.to ?? 0) / 1_073_741_824 - 4.95) < 0.01)
+    #expect(w.update(hour(climb), at: 3600) == nil && w.current != nil)
+    // Restarted, then growing again.
+    #expect(w.update(hour(climb.dropLast(30) + Array(repeating: 0.5, count: 30)), at: 3600) == nil && w.current == nil)
+    #expect(w.update(hour(climb), at: 3600) != nil)
+    var ignoring = GrowthWatch(); #expect(ignoring.update(hour(climb), at: 3600, ignored: ["a"]) == nil && ignoring.current == nil)
+    var system = GrowthWatch(); #expect(system.update(hour(climb, name: "macOS"), at: 3600) == nil)
+}
+@Test func otherMemoryChangesAreNotGrowth() {
+    func found(_ gb: [Double?]) -> Growth? { var w = GrowthWatch(); return w.update(hour(gb), at: 3600) }
+    #expect(found((0..<61).map { $0 < 40 ? 1 : 5 }) == nil, "one jump")
+    #expect(found((0..<61).map { 1 + min(3, Double($0) / 10) }) == nil, "it has levelled off")
+    #expect(found((0..<61).map { 3 + 1.5 * sin(Double($0) / 4) }) == nil, "up and down")
+    #expect(found((0..<61).map { 1 + Double($0) / 100 }) == nil, "too little")
+    #expect(found((0..<61).map { $0 < 41 ? nil : 1 + Double($0 - 41) / 4 }) == nil, "only 20 minutes")
+    #expect(found((0..<61).map { (38...50).contains($0) ? nil : 1 + Double($0) / 10 }) == nil, "a gap")
+    #expect(found((0..<61).map { $0 < 28 ? 2 : 2 + Double($0 - 28) / 10 })?.minutes ?? 0 >= 30, "flat, then climbing")
+}
 @Test func phonesTakeTheBlameTogether() {
     func s(_ list: [(String, Double)]) -> Snapshot {
         Snapshot(seconds: 5, total: Usage(), memoryCapacity: 100, pressure: .critical, swapUsed: 0, apps: list.map { n, m in

@@ -63,7 +63,7 @@ Open closes on Escape, a click outside, or the shortcut. Surfacing never takes k
 
 - **Verdict:** one plain sentence, always first. It names the Mac's biggest problem, whichever resource is selected.
 - **Whole Mac:** a bar for the selected resource. Lit dots are in use, split into one block per app; unlit dots are free. CPU, memory and GPU are measured against the Mac's capacity. Energy, network and disk have no fixed capacity, so they are measured against the last hour's peak, and say so.
-- **App split:** up to 8 app columns. Smaller apps are combined into one "Other apps" column. Columns show each app's share of what is in use, so they stay readable even when the Mac is nearly idle. Apps keep their places rather than re-sorting.
+- **App split:** up to 8 app columns. Smaller apps are combined into one "Other apps" column. Clicking it lists every one of them, and clicking a name looks inside, so any app can be reached. The list keeps its order while open. Columns show each app's share of what is in use, so they stay readable even when the Mac is nearly idle. Apps keep their places rather than re-sorting.
 - **Resources:** opens on whichever resource is under most pressure. Each button also shows that resource's overall figure.
 - **Timeline:** drag back through the last hour and both the bar and the columns replay that moment.
 
@@ -113,6 +113,8 @@ Clicking a creature looks inside the app. Its processes appear as their own crea
 - Stopping an app's main process closes the whole app, and the warning says so.
 - macOS system processes and Loadlings itself never show these actions.
 - On success the creature bursts into dots.
+
+**What you got back.** When an app closes, the title says so and, three seconds later, how much memory was freed. That is the drop in the whole Mac's memory use, and never more than the app was using. If little came back, it says what the app was using instead. With the panel closed, the notch says it, but only for 200 MB or more.
 
 ### 3.5 Keep awake
 
@@ -198,6 +200,7 @@ The status comes from the file Claude Code keeps for each open session. That fil
 
 - After surfacing, an app stays quiet for 15 minutes unless it gets much worse.
 - Low memory counts as one problem for the whole Mac. It surfaces once, then again only if it turns critical, or returns after ten minutes of normal pressure. The glow stays red meanwhile. Several simulated phones count together.
+- Steady memory growth is mentioned once per app: at least 1 GB and half as much again, climbing for 30 minutes or more and still climbing. A single jump, such as opening a big file, doesn't count. It is mentioned again only if it grows by another half, or after a restart. Opening the notch from the message goes to that app.
 - No readings or alerts while the screen is locked or asleep.
 - No surfacing during full-screen apps. Screen sharing isn't detected yet.
 - "Ignore this app" is available inside any app, for expected loads such as video exports.

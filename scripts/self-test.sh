@@ -10,10 +10,13 @@ for NAME in Polite Stubborn Unsaved; do
 import AppKit
 final class D: NSObject, NSApplicationDelegate {
     let child = Process()
+    var ballast: [UInt8] = []
     func applicationDidFinishLaunching(_ n: Notification) {
         child.executableURL = URL(fileURLWithPath: "/bin/zsh")
         child.arguments = ["-c", "$NAME" == "Polite" ? "while kill -0 \$PPID; do :; done" : "trap '' TERM HUP; while kill -0 \$PPID; do sleep 0.2; done"]
         try? child.run()
+        // Something to give back when it quits.
+        if "$NAME" == "Polite" { ballast = [UInt8](repeating: 0, count: 400 << 20); for i in stride(from: 0, to: ballast.count, by: 16) { ballast[i] = UInt8.random(in: 1...255) } }
     }
     var asked = 0
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
@@ -32,7 +35,7 @@ final class D: NSObject, NSApplicationDelegate {
 }
 let d = D(); NSApplication.shared.delegate = d; NSApp.setActivationPolicy("$NAME" == "Unsaved" ? .regular : .accessory); NSApp.run()
 S
-  swiftc "$OUT/$NAME.swift" -o "$A/MacOS/$NAME"
+  swiftc -O "$OUT/$NAME.swift" -o "$A/MacOS/$NAME"
   printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.loadlings.test.%s</string><key>CFBundleName</key><string>%s</string><key>CFBundleExecutable</key><string>%s</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>' "$NAME" "$NAME" "$NAME" > "$A/Info.plist"
 done
 # A long job for the Keep awake page to list.

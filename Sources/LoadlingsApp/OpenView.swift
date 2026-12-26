@@ -29,6 +29,7 @@ struct OpenView: View {
                 else if let w = model.warning { WarnView(model: model, id: w.id, scene: w.scene, says: w.says, stage: stage, rate: rate) }
                 else if let m = model.meeting { MeetView(model: model, who: m, stage: stage, rate: rate) }
                 else if model.drill != nil { drill }
+                else if model.isRestPage { rest }
                 else { VStack(spacing: 10) { columns.frame(height: 238); TimelineStrip(model: model) } }
             }
             .frame(height: 292 + (short ? 48 : 0) + (bare ? 52 : 0), alignment: .top).padding(.top, 14)
@@ -48,6 +49,7 @@ struct OpenView: View {
             else if model.drill != nil, model.closing == nil {
                 BackArrow(label: model.meeting == nil ? "Back to all apps" : "Back to \(model.drill?.name ?? "the app")") { model.goBack() }
             }
+            else if model.isRestPage, model.closing == nil { BackArrow(label: "Back to all apps") { model.goBack() } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.dots(26)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
                 Text(detail).font(.system(size: 14)).foregroundStyle(Palette.soft).lineLimit(1)
@@ -72,11 +74,12 @@ struct OpenView: View {
         } else if let app = model.drill {
             if !AppModel.isProtected(app) || app == .macOS { Pill(model.isIgnored(app) ? "Stop ignoring" : "Ignore") { model.toggleIgnore(app) }.help("Turn alerts about \(app.name) off or on") }
             if model.canQuit(app) { Pill(app.simulatedDevice == nil ? "Quit" : "Shut down", .main) { model.askToQuit(app) } }
-        } else if model.back == 0 {
-            if let c = model.culprit {
+        } else if model.back == 0, !model.isRestPage {
+            // While the title is about an app that has just closed, a Quit button here would seem to mean that one.
+            if model.gain == nil, let c = model.culprit {
                 if model.canQuit(c.app), c.app.simulatedDevice == nil { Pill("Quit", .main) { model.askToQuit(c.app) }.accessibilityLabel("Quit \(c.app.name)") }
                 else { Pill("Look inside", .main) { model.look(inside: c.app.id) } }
-            }
+            } else if model.gain == nil, let g = model.growing { Pill("Look inside", .main) { model.look(inside: g.app.id) } }
             Button { model.showAwake() } label: {
                 DotArt(rows: DotArt.cup, pitch: 2.1, color: model.awake.isOn ? Palette.lit : Palette.soft).frame(width: 32, height: 32)
                     .background(model.awake.isOn ? Color(white: 0.25) : .clear, in: Circle()).contentShape(Rectangle())
@@ -93,9 +96,9 @@ struct OpenView: View {
         d.fill(Lamp.offBar)
         var run = 0.0
         let sum = max(model.columns.reduce(0) { $0 + $1.value }, .leastNonzeroMagnitude)
-        if model.drill != nil {
+        if model.drill != nil || model.isRestPage {
             // This app first and bright, then everything else in use, dimly.
-            let r = model.resource, scale = Double(d.columns) / model.capacity, mine = model.shownUsage[r], hot = model.culprit?.app.id == model.drill?.id && model.culprit?.resource == r
+            let r = model.resource, scale = Double(d.columns) / model.capacity, mine = model.shownUsage[r], hot = model.drill != nil && model.culprit?.app.id == model.drill?.id && model.culprit?.resource == r
             let own = mine * scale >= 0.02 ? max(1, Int((mine * scale).rounded())) : 0
             for x in 0..<min(d.columns, max(own, Int((model.total[r] * scale).rounded()))) { for y in 0..<d.rows { d.set(x, y, x >= own ? Lamp.dim : hot ? Lamp.red : Lamp.lit) } }
             return
@@ -119,8 +122,42 @@ struct OpenView: View {
             Creatures(actors: model.columns.map { Actor(id: $0.id, share: $0.share, isHot: $0.isHot, activity: $0.activity, isChosen: $0.id == model.chosen) },
                       labels: model.columns.map { c in
                           Creatures.Label(id: c.id, name: c.name, value: model.resource.format(c.value), isHot: c.isHot,
-                                          action: c.id == "rest" || model.back > 0 ? nil : { model.look(inside: c.id) })
+                                          action: model.back > 0 ? nil : { model.look(inside: c.id) })
                       }, burst: model.burst, stage: stage, rate: rate)
+        }
+    }
+
+    // MARK: Smaller apps
+
+    private var rest: some View {
+        let top = Array(model.restRows.prefix(AppModel.stageLimit))
+        return HStack(alignment: .top, spacing: 22) {
+            Creatures(actors: top.map { Actor(id: $0.id, share: min(1, $0.share), isHot: $0.isHot, activity: $0.activity, isChosen: $0.id == model.chosen) },
+                      labels: top.map { c in Creatures.Label(id: c.id, name: c.name, value: model.resource.format(c.value), isHot: c.isHot, action: { model.look(inside: c.id) }) },
+                      burst: model.burst, stage: stage, rate: rate)
+                .frame(width: 290)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(model.restRows) { c in
+                            Button { model.look(inside: c.id) } label: {
+                                HStack(spacing: 8) {
+                                    Text(c.name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                                    Spacer(minLength: 8)
+                                    Text(model.resource.format(c.value)).font(.system(size: 13, weight: .semibold))
+                                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.soft)
+                                }
+                                .foregroundStyle(c.isHot ? Palette.red : .white)
+                                .frame(height: 36).padding(.horizontal, 6)
+                                .background(c.id == model.chosen ? Color(white: 0.16) : .clear, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).accessibilityLabel("\(c.name), \(model.resource.format(c.value)). Look inside").id(c.id)
+                        }
+                    }
+                }
+                .scrollIndicators(.automatic)
+                .onChange(of: model.chosen) { if let id = model.chosen { scroll.scrollTo(id) } }
+            }
         }
     }
 

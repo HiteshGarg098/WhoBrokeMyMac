@@ -23,7 +23,8 @@ open build/Loadlings.app
 ```
 
 - Hover over the notch to peek, and click it or press Control-Option-L to open it.
-- Click a creature to look inside its app, and a process's **i** to meet it.
+- Click a creature to look inside its app, and a process's **i** to meet it. **Other apps** lists the ones too small for a column.
+- Quit an app and Loadlings says roughly how much memory came back. It also tells you when an app's memory has been climbing steadily for half an hour or more.
 - Click the cup to see which apps are keeping your Mac awake, or to keep it awake yourself for a while. It lists the jobs running now, such as builds, and can stay awake until one finishes. Afterwards it says whether your Mac slept.
 - Press Escape to go back one step, or click elsewhere to close.
 - Right-click the notch for Settings and Quit. Settings has open at login, the shortcut, which screen to use and how alerts behave.

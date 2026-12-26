@@ -137,6 +137,16 @@ enum SelfTest {
         shot("7-with-test-apps")
         check("Polite has a column", m.columns.contains { $0.id == politeID })
 
+        // Other apps, by a real click on the last column.
+        let shown = Set(m.columns.map(\.id)), n = Double(m.columns.count), wide = c.panel.frame.width - 52
+        check("smaller apps have a column", m.columns.last?.id == "rest")
+        click(CGPoint(x: 26 + wide * (n - 0.5) / n, y: 190)); await wait(1.2); shot("31-other-apps")
+        check("Other apps opens a list of the rest", m.isRestPage && !m.restRows.isEmpty && m.restRows.allSatisfy { !shown.contains($0.id) })
+        check("every app can be reached", Set(m.restRows.map(\.id)).union(shown).isSuperset(of: m.snapshot?.apps.map(\.app.id) ?? []))
+        key(125, "", []); key(36, "\r", []); await wait(0.7); shot("32-small-app"); check("a small app opens", m.drill != nil && m.drill?.id == m.restRows.first?.id)
+        key(53, "\u{1b}", []); check("Escape returns to the list", m.drill == nil && m.isRestPage)
+        key(53, "\u{1b}", []); check("and then to all apps", !m.isRestPage && m.state == .open); await wait(0.6)
+
         // Keyboard: pick a creature and go in.
         key(124, "", []); check("the arrow keys pick a creature", m.chosen == m.columns.first?.id)
         key(36, "\r", []); await wait(0.7); check("Return looks inside", m.drill?.id == m.columns.first?.id)
@@ -176,6 +186,9 @@ enum SelfTest {
         check("a double-click doesn't skip the question", m.ask != nil && !polite.isTerminated)
         click(yesButton); await wait(1.5)
         check("Quit closes the app", polite.isTerminated); check("and returns to all apps", m.drill == nil && m.closing == nil)
+        // Polite holds 400 MB for this.
+        for _ in 0..<30 where m.gain?.freed == nil { await wait(0.2) }
+        shot("33-got-back"); print("gain:", m.title); check("it says what came back", (m.gain?.freed ?? 0) > 200 * 1_048_576 && m.title.0 == "Polite is gone")
 
         // An app with unsaved work. It cancels the first time and closes the second.
         m.look(inside: "app.loadlings.test.Unsaved"); await wait(1.2)
@@ -218,6 +231,22 @@ enum SelfTest {
             m.back = 35; await wait(1); shot("18-an-hour-ago"); check("the past names its culprit", m.title.0.contains(" was "))
             m.back = 22; await wait(0.6); shot("19-no-readings"); check("gaps are admitted", m.title.0 == "No readings")
             key(53, "\u{1b}", []); check("Escape returns to now", m.back == 0 && m.state == .open)
+        }
+        // An hour in which one app's memory climbs steadily.
+        if let real = m.snapshot, let a = real.apps.indices.first(where: { real.apps[$0].app != .macOS && !m.isIgnored(real.apps[$0].app) }) {
+            let old = m.history
+            var h = History()
+            for i in (0..<History.length).reversed() {
+                var s = real
+                s.seconds = 60; s.apps[a].usage.memory = (2 + 3 * Double(59 - i) / 59) * 1_073_741_824
+                h.add(s, at: m.now - Double(i) * 60, culprit: nil)
+            }
+            c.go(.asleep); await wait(0.9)
+            m.history = h; m.lookForGrowth(); await wait(0.9); shot("34-growing"); print("growing:", m.notice.map { "\($0.title): \($0.detail)" } ?? "none")
+            check("steady growth is mentioned", m.notice?.app == real.apps[a].app.id && m.state == .surfacing)
+            c.go(.open); await wait(1); shot("35-growing-inside"); print("inside:", m.title)
+            check("opening it goes to that app", m.drill == real.apps[a].app && m.resource == .memory && m.title.1.contains("Memory up"))
+            m.history = old; m.lookForGrowth(); m.goBack()
         }
         // Keep awake, checked against macOS's own list.
         await wait(0.6)

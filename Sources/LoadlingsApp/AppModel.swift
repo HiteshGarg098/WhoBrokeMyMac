@@ -68,7 +68,10 @@ final class AppModel {
         var name: String { switch target { case .app(let a): a.name; case .process(let p): p.intro.title } }
     }
     /// Something worth a moment in the notch that isn't a problem.
-    struct Notice: Equatable { var title: String, detail: String, actor: String }
+    /// `app` is what opening the notch should then show.
+    struct Notice: Equatable { var title: String, detail: String, actor: String, app: String? = nil }
+    /// What came back when an app closed. `freed` is measured a few seconds later.
+    struct Gain: Equatable { var app: AppIdentity, used: Double, before: Double, at: Double, freed: Double? = nil }
     struct Burst: Equatable { var id: String, at: Date }
 
     private(set) var state = NotchState.asleep
@@ -77,13 +80,25 @@ final class AppModel {
     private(set) var isSustained = false
     private(set) var columns: [Column] = []
     var history = History()
-    var resource = Resource.cpu { didSet { if resource != oldValue { order = []; rowOrder = []; arrange() } } }
+    var resource = Resource.cpu { didSet { if resource != oldValue { order = []; rowOrder = []; restOrder = []; restHidden = nil; arrange() } } }
     var layout: NotchLayout
     let settings: Settings
     let awake = KeepAwake()
     private(set) var notice: Notice?
     /// The Keep awake page is on show.
     private(set) var isAwakePage = false
+    /// The list of apps too small for a column. An app opened from it goes back to it.
+    private(set) var isRestPage = false
+    private(set) var restRows: [Column] = []
+    private var restUsage = Usage()
+    @ObservationIgnored private var restOrder: [String] = []
+    /// The apps that had columns on the way in. Fixed, so nothing jumps in or out of the list.
+    @ObservationIgnored private var restHidden: Set<String>?
+    private(set) var gain: Gain?
+    @ObservationIgnored private var leaving: (memory: Double, total: Double)?
+    private(set) var growing: Growth?
+    @ObservationIgnored private var growth = GrowthWatch()
+    @ObservationIgnored private var growthMinute = 0
 
     /// The app being looked inside, the process introducing itself, and the question being asked.
     private(set) var drill: AppIdentity?
@@ -128,13 +143,15 @@ final class AppModel {
     var now: Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 }
 
     func enter(_ new: NotchState) {
-        let wasIdle = state == .asleep || state == .surfacing
+        let wasIdle = state == .asleep || state == .surfacing, about = notice?.app
         state = new
         if new != .surfacing && new != .peek { notice = nil }
-        back = 0; drill = nil; meeting = nil; ask = nil; rows = []; intros = [:]; chosen = nil; isAwakePage = false
+        back = 0; drill = nil; meeting = nil; ask = nil; rows = []; intros = [:]; chosen = nil; isAwakePage = false; isRestPage = false; restRows = []
+        if gain?.freed != nil { gain = nil }
         // An old "hasn't closed" is no longer news. The app was probably kept open on purpose.
         if let c = closing, c.stage != .waiting, c.began.timeIntervalSinceNow < -60 { dismissClosing() }
         if new == .open { resource = culprit?.resource ?? .cpu; order = []; arrange() }
+        if new == .open, let about, snapshot?.apps.contains(where: { $0.app.id == about }) == true { resource = .memory; look(inside: about) }
         if wasIdle != (new == .asleep || new == .surfacing) { applyRate() }
     }
 
@@ -153,6 +170,9 @@ final class AppModel {
         culprit = engine.current
         isSustained = engine.isSustained
         history.add(s, at: now, culprit: isSustained ? culprit : nil)
+        weigh(s)
+        if Int(now / 60) != growthMinute { growthMinute = Int(now / 60); lookForGrowth() }
+        if let g = growing, !s.apps.contains(where: { $0.app == g.app }) { growing = nil }
         arrange()
         findJobs()
         onReading()
@@ -162,6 +182,34 @@ final class AppModel {
             if state == .asleep { notice = nil }
             onSurface()
         } else { tellNext() }
+    }
+
+    // MARK: Memory
+
+    func lookForGrowth() {
+        let new = growth.update(history, at: now, ignored: engine.ignored)
+        growing = growth.current
+        if let new { tell(Notice(title: new.app.name, detail: Self.sentence(new), actor: new.app.id, app: new.app.id)) }
+    }
+    static func sentence(_ g: Growth) -> String { "Memory up from \(formatBytes(g.from)) to \(formatBytes(g.to)) in \(g.minutes) min" }
+
+    /// Follows an app's memory until it closes, then compares the whole Mac before and after.
+    private func weigh(_ s: Snapshot) {
+        if case .app(let a) = closing?.target, let old = leaving, let m = s.apps.first(where: { $0.app == a })?.usage.memory, m >= old.memory * 0.9 { leaving = (m, s.total.memory) }
+        guard var g = gain else { return }
+        if g.freed == nil, now - g.at >= 3 {
+            // Other apps move too, so never claim more than the app was using.
+            g.freed = min(max(0, g.before - s.total.memory), g.used); g.at = now; gain = g
+            if state != .open {
+                gain = nil
+                // Small change isn't worth a moment in the notch.
+                if g.freed! >= 200 * 1_048_576 { tell(Notice(title: "\(g.app.name) is gone", detail: Self.sentence(g), actor: g.app.id)) }
+            }
+        } else if g.freed != nil, now - g.at > 8 { gain = nil }
+    }
+    static func sentence(_ g: Gain) -> String {
+        guard let freed = g.freed else { return "Counting what came back." }
+        return freed >= max(50 * 1_048_576, g.used / 10) ? "About \(formatBytes(freed)) of memory freed." : "It was using \(formatBytes(g.used)) of memory."
     }
 
     private func tell(_ n: Notice) {
@@ -203,7 +251,25 @@ final class AppModel {
     private func arrange() {
         guard state == .open else { return }
         arrangeColumns()
+        arrangeRest()
         arrangeRows()
+    }
+
+    private func arrangeRest() {
+        guard isRestPage, let s = snapshot else { return }
+        let hidden = restHidden ?? Set(order)
+        restHidden = hidden
+        let apps = s.apps.filter { !hidden.contains($0.app.id) }.sorted { ($0.usage[resource], $1.app.name) > ($1.usage[resource], $0.app.name) }
+        restUsage = Usage()
+        for r in Resource.allCases { restUsage[r] = apps.reduce(0) { $0 + $1.usage[r] } }
+        let sum = max(restUsage[resource], .leastNonzeroMagnitude)
+        restOrder = Self.settle(restOrder, apps.map(\.app.id), limit: 10_000, urgent: 0)
+        let byID = Dictionary(apps.map { ($0.app.id, $0) }, uniquingKeysWith: { a, _ in a })
+        restRows = restOrder.compactMap { byID[$0] }.map {
+            Column(id: $0.app.id, name: $0.app.name, value: $0.usage[resource], share: $0.usage[resource] / sum,
+                   isHot: culprit?.app.id == $0.app.id && culprit?.resource == resource, activity: min(0.9, $0.usage.cpu / engine.limits.cpu))
+        }
+        if restRows.isEmpty { isRestPage = false }
     }
 
     /// Up to 8 apps plus "Other apps". Apps hold their places while the panel is open.
@@ -221,7 +287,8 @@ final class AppModel {
                    isHot: hot?.app == $0.app && hot?.resource == resource, activity: min(0.9, $0.usage.cpu / engine.limits.cpu))
         }
         let rest = sum - out.reduce(0) { $0 + $1.value }
-        if rest / sum > 0.001 { out.append(Column(id: "rest", name: "Other apps", value: rest, share: rest / sum, isHot: false, activity: 0.1)) }
+        // Shown even when next to nothing, because it is the only way to reach the smaller apps.
+        if rest / sum > 0.001 || (back == 0 && all.count > out.count) { out.append(Column(id: "rest", name: "Other apps", value: max(0, rest), share: max(0, rest / sum), isHot: false, activity: 0.1)) }
         columns = out
     }
 
@@ -280,7 +347,14 @@ final class AppModel {
 
     // MARK: Moving around
 
+    func showRest() {
+        guard back == 0, drill == nil else { return }
+        isRestPage = true; restOrder = []; restHidden = nil; chosen = nil
+        arrange()
+    }
+
     func look(inside id: String) {
+        if id == "rest" { return showRest() }
         guard back == 0, let app = snapshot?.apps.first(where: { $0.app.id == id })?.app else { return }
         isAwakePage = false
         drill = app; meeting = nil; ask = nil; rowOrder = []; chosen = nil
@@ -312,6 +386,7 @@ final class AppModel {
     @discardableResult func goBack() -> Bool {
         if ask != nil { ask = nil } else if isAwakePage { isAwakePage = false } else if closing?.stage != .waiting, closing != nil { dismissClosing() }
         else if meeting != nil { meeting = nil } else if drill != nil { drill = nil; rows = [] }
+        else if isRestPage { isRestPage = false; restRows = [] }
         else if back > 0 { back = 0 } else { return false }
         chosen = nil
         return true
@@ -381,10 +456,10 @@ final class AppModel {
             if let m = meeting {
                 let line = lineUp, i = (line.firstIndex { $0.id == m.id } ?? 0) + step
                 if line.indices.contains(i) { meet(line[i]) }
-            } else if shift, drill == nil { back = min(History.length - 1, max(0, back - step)) }
+            } else if shift, drill == nil, !isRestPage { back = min(History.length - 1, max(0, back - step)) }
             else { choose(step) }
         case 125, 126:
-            if meeting == nil, ask == nil, drill != nil { choose(code == 125 ? 1 : -1) } else { return false }
+            if meeting == nil, ask == nil, drill != nil || isRestPage { choose(code == 125 ? 1 : -1) } else { return false }
         case 51 where command:
             if ask != nil || closing != nil { return true }
             if let m = meeting { askToStop(m) } else if let drill, canQuit(drill) { askToQuit(drill) } else { return false }
@@ -397,7 +472,7 @@ final class AppModel {
     }
 
     private func choose(_ step: Int) {
-        let ids = drill == nil ? columns.map(\.id).filter { $0 != "rest" } : rows.filter { $0.key != nil }.map(\.id)
+        let ids = drill == nil ? (isRestPage ? restRows : columns).map(\.id) : rows.filter { $0.key != nil }.map(\.id)
         guard !ids.isEmpty else { return }
         let i = chosen.flatMap(ids.firstIndex).map { $0 + step } ?? (step > 0 ? 0 : ids.count - 1)
         chosen = ids[min(max(i, 0), ids.count - 1)]
@@ -483,6 +558,8 @@ final class AppModel {
     private func close(_ target: Closing.Target, force: Bool) {
         watching?.cancel()
         closing = Closing(target: target)
+        gain = nil; leaving = nil
+        if case .app(let a) = target, let s = snapshot { leaving = (s.apps.first { $0.app == a }?.usage.memory ?? 0, s.total.memory) }
         if case .app(let a) = target, let device = a.simulatedDevice { return shutDown(a, device) }
         var apps: [NSRunningApplication] = []
         let accepted: Bool
@@ -532,6 +609,9 @@ final class AppModel {
         switch target {
         case .app(let a):
             burst = Burst(id: a.id, at: .now)
+            if let leaving { gain = Gain(app: a, used: leaving.memory, before: leaving.total, at: now) }
+            leaving = nil
+            if growing?.app == a { growing = nil }
             snapshot?.apps.removeAll { $0.app == a }
             if drill == a { drill = nil; rows = [] }
         case .process(let r):
@@ -581,13 +661,15 @@ final class AppModel {
         if let m = meeting { return (m.intro.title, "Part of \(drill?.name ?? "an app"), \(resource.format(m.value)) \(resource.title)") }
         if let drill {
             let n = (snapshot?.apps.first { $0.app == drill }?.processes.count ?? 0) + (drill == .macOS ? snapshot?.hiddenProcessCount ?? 0 : 0)
-            return (drill.name, (n == 1 ? "1 process" : "\(n) processes") + (drill.simulatedDevice != nil && !phonesHaveWindows ? ", with no window open" : claudeCount) + (isIgnored(drill) ? ". Alerts are off" : ""))
+            return (drill.name, (n == 1 ? "1 process" : "\(n) processes") + (drill.simulatedDevice != nil && !phonesHaveWindows ? ", with no window open" : claudeCount) + (isIgnored(drill) ? ". Alerts are off" : "") + (growing.map { $0.app == drill ? ". " + Self.sentence($0) : "" } ?? ""))
         }
         if back > 0 {
             guard let past else { return ("No readings", "Loadlings wasn't watching \(back) min ago.") }
             guard let c = past.culprit else { return ("All was calm", "\(back) min ago") }
             return (Self.headline(c).replacingOccurrences(of: " is ", with: " was ").replacingOccurrences(of: " are ", with: " were "), "\(back) min ago")
         }
+        if let gain { return ("\(gain.app.name) is gone", Self.sentence(gain)) }
+        if isRestPage { return ("Other apps", restRows.count == 1 ? "1 smaller app" : "\(restRows.count) smaller apps") }
         return (headline, detail)
     }
 
@@ -599,7 +681,7 @@ final class AppModel {
     }
 
     var headline: String {
-        guard let c = culprit else { return snapshot == nil ? "Waking up" : "All calm" }
+        guard let c = culprit else { return snapshot == nil ? "Waking up" : growing.map { "\($0.app.name) keeps growing" } ?? "All calm" }
         return Self.headline(c)
     }
 
@@ -616,7 +698,7 @@ final class AppModel {
     }
 
     var detail: String {
-        guard let c = culprit else { return snapshot == nil ? "Taking a first reading." : "Nothing is straining your Mac." }
+        guard let c = culprit else { return snapshot == nil ? "Taking a first reading." : growing.map(Self.sentence) ?? "Nothing is straining your Mac." }
         let time = c.duration < 5 ? "just now" : "for \(formatDuration(c.duration))"
         return switch c.resource {
         case .cpu, .gpu: "\(c.resource.format(c.value)) of all \(c.resource.title), \(time)"
@@ -634,17 +716,18 @@ final class AppModel {
     var shownUsage: Usage {
         if let meeting { return meeting.usage }
         if let drill { return snapshot?.apps.first { $0.app == drill }?.usage ?? Usage() }
+        if isRestPage { return restUsage }
         return total
     }
 
     /// The bar's name: the whole Mac, or one app's part of it.
-    var barTitle: String { drill.map { Self.possessive($0.name) + " share of your Mac" } ?? "Whole Mac" }
+    var barTitle: String { drill.map { Self.possessive($0.name) + " share of your Mac" } ?? (isRestPage ? "Other apps' share of your Mac" : "Whole Mac") }
     static func possessive(_ name: String) -> String { name + (name.hasSuffix("s") ? "'" : "'s") }
 
     var barDetail: String {
         guard let s = snapshot else { return "" }
         if s.unavailable.contains(resource) { return "Unavailable" }
-        if drill != nil {
+        if drill != nil || isRestPage {
             let v = resource.format(shownUsage[resource])
             return switch resource {
             case .cpu, .gpu: "\(v) of \(resource.title)"

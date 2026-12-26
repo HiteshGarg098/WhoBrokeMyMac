@@ -130,7 +130,7 @@ struct MiniView: View {
         let hot = model.culprit != nil && model.notice == nil
         HStack(alignment: .top, spacing: 16) {
             DotDisplay(rate: still ? 0 : 20) { d, dt in
-                stage.mini(&d, Actor(id: model.notice?.actor ?? model.culprit?.app.id ?? "loadlings", share: 1, isHot: hot, activity: 0.1), dt)
+                stage.mini(&d, Actor(id: model.notice?.actor ?? model.culprit?.app.id ?? model.growing?.app.id ?? "loadlings", share: 1, isHot: hot, activity: 0.1), dt)
             }
             .frame(width: 60, height: 50)
             VStack(alignment: .leading, spacing: 3) {
