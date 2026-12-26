@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Loadlings dot creatures</title>
-<meta name="claude:search" content="Eight interactive dot-matrix creature designs for Loadlings, a Mac notch app that shows which app is using the most resources: columns, kaiju, one beast, apartment, swarm, dot derby, flip discs and voxel towers. Switch designs, simulate problems, open apps, quit them and scrub the last hour. Also: pixel art system monitor, Activity Monitor alternative.">
+<title>WhoBrokeMyMac dot creatures</title>
+<meta name="claude:search" content="Eight interactive dot-matrix creature designs for WhoBrokeMyMac, a Mac notch app that shows which app is using the most resources: columns, kaiju, one beast, apartment, swarm, dot derby, flip discs and voxel towers. Switch designs, simulate problems, open apps, quit them and scrub the last hour. Also: pixel art system monitor, Activity Monitor alternative.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Figtree:wght@500;700&display=swap">
 <style>
@@ -129,7 +129,7 @@ h1,#mini b{font-family:Doto,var(--f)!important;font-weight:900!important;font-si
 <body>
 <div id="bar" aria-hidden="true"><div><span><b>Finder</b></span><span>File</span><span>Edit</span><span>View</span></div><div><span id="clock"></span></div></div>
 
-<section id="notch" data-s="asleep" aria-label="Loadlings">
+<section id="notch" data-s="asleep" aria-label="WhoBrokeMyMac">
   <div id="skin">
     <div id="glow"></div>
     <canvas id="ink" aria-hidden="true"></canvas>
@@ -174,7 +174,7 @@ const APPS=[
   ['Terminal',[2,.3,.2,.1,.01,.3],[['node',8812,.79],['python3',8840,.14],['zsh',8790,.04],['Terminal',8788,.03]]],
   ['Spotify',[2,.4,1,.1,.2,.4],[['Spotify helper',3315,.62],['Spotify',3302,.38]]],
   ['macOS',[11,2.4,8,.4,.05,1.5],null],
-  ['Loadlings',[.4,.07,.3,.02,0,0],[['Loadlings',9001,1]]]
+  ['WhoBrokeMyMac',[.4,.07,.3,.02,0,0],[['WhoBrokeMyMac',9001,1]]]
 ].map(([n,b,p],i)=>({n,b,p,i}));
 const PAST=[['Xcode','cpu',360,41,34],['Xcode','pow',11,41,34],['Figma','gpu',48,53,47],['Chrome','net',28,23,19],['macOS','disk',150,13,10]];
 const SCEN={
@@ -205,7 +205,7 @@ const total=(k,m)=>APPS.reduce((s,a)=>s+val(a,k,m),0);
 function judge(m){
   let best=null;
   for(const k of RK){ if(k==='net')continue;
-    for(const a of APPS){ if(m===0&&ignored.has(a.n)||a.n==='Loadlings')continue;
+    for(const a of APPS){ if(m===0&&ignored.has(a.n)||a.n==='WhoBrokeMyMac')continue;
       const v=val(a,k,m); let p=v/RES[k].lim;
       if(k==='mem')p=total(k,m)>13?p+.35:p*.6;
       if(k==='pow')p*=.75;
@@ -224,7 +224,7 @@ const LOOKS={
   beast:mk('One beast','one-beast',['#5aa9ff','#c58bff','#ff2d2d'],'One creature is your whole Mac. Each app colours its share of the body, and the face shows how the Mac feels.'),
   rooms:mk('Apartment','apartment',['#5fe07a','#ffd34d','#ff3b2d'],'Every app has a room. Idle ones sleep, busy ones pace, and a hog sets its room on fire.'),
   swarm:mk('Swarm','swarm',['#f2f2f2','#ffb3c7','#ff2d55'],'One hundred critters, one for each percent of what is in use. A hog becomes an infestation.'),
-  derby:mk('Dot derby','dot-derby',['#7fe3ff','#ffd34d','#ff3b2d'],'A race nobody should win. The finish line is the limit where Loadlings warns you.'),
+  derby:mk('Dot derby','dot-derby',['#7fe3ff','#ffd34d','#ff3b2d'],'A race nobody should win. The finish line is the limit where WhoBrokeMyMac warns you.'),
   flip:mk('Flip discs','flip-discs',['#ffe11a','#ffe11a','#ffe11a'],'A mechanical flip-disc board. A hog turns its whole panel inside out.'),
   voxel:mk('Voxel towers','voxel-towers',['#8f9dff','#c58bff','#ff3b4d'],'Creatures in 3D on rooftops. Taller towers mean a bigger share.')
 };
@@ -504,14 +504,14 @@ function paint(){
     if(ask)A.push(btn('Cancel','',()=>{ask=null;paint()}),btn(ask.ok,'bad',()=>{const f=ask.f;ask=null;f();paint()}));
     else if(busy){if(busy.stuck)A.push(btn('Wait','',()=>{busy=null;paint()}),btn('Force quit','bad',()=>{const a=busy.a;busy=null;ask={h:`Force quit ${a.n}?`,p:'Unsaved work will be lost.',ok:'Force quit',f:()=>kill(a)};paint()}))}
     else if(drill){A.push(btn('Back','',()=>{drill=null;paint()}));
-      if(!back&&drill.p&&drill.n!=='Loadlings'){const a=drill,on=ignored.has(a.n);A.push(btn(on?'Stop ignoring':'Ignore','',()=>{on?ignored.delete(a.n):ignored.add(a.n);paint()}),btn('Quit','go',()=>quit(a)))}}
+      if(!back&&drill.p&&drill.n!=='WhoBrokeMyMac'){const a=drill,on=ignored.has(a.n);A.push(btn(on?'Stop ignoring':'Ignore','',()=>{on?ignored.delete(a.n):ignored.add(a.n);paint()}),btn('Quit','go',()=>quit(a)))}}
     else if(!back&&j.bad)A.push(j.a.p?btn(`Quit ${j.a.n}`,'go',()=>quit(j.a)):btn('Why?','',()=>{drill=j.a;paint()}));
     $('#acts').replaceChildren(...A);
     const L=$('#list');L.hidden=!drill;
-    if(drill){ if(!drill.p){const li=document.createElement('li'),q=document.createElement('p');q.textContent='macOS keeps its own processes private, so this figure is an estimate. It usually settles by itself, and Loadlings never offers to quit it.';li.append(q);L.replaceChildren(li)}
+    if(drill){ if(!drill.p){const li=document.createElement('li'),q=document.createElement('p');q.textContent='macOS keeps its own processes private, so this figure is an estimate. It usually settles by itself, and WhoBrokeMyMac never offers to quit it.';li.append(q);L.replaceChildren(li)}
       else L.replaceChildren(...drill.p.filter(x=>back||!dead.has(x[1])).map(x=>{const li=document.createElement('li'),n=document.createElement('span'),s=document.createElement('small'),v=document.createElement('b');
         n.textContent=x[0];s.textContent='Process '+x[1];n.append(s);v.dataset.pid=x[1];li.append(n,v);
-        if(!back&&drill.n!=='Loadlings')li.append(btn('Stop','',()=>{ask={h:`Stop ${x[0]}?`,p:'Unsaved work in it will be lost.',ok:'Stop',f:()=>{const t=pool.get('p'+x[1]);if(t)pop(t);dead.add(x[1])}};paint()}));
+        if(!back&&drill.n!=='WhoBrokeMyMac')li.append(btn('Stop','',()=>{ask={h:`Stop ${x[0]}?`,p:'Unsaved work in it will be lost.',ok:'Stop',f:()=>{const t=pool.get('p'+x[1]);if(t)pop(t);dead.add(x[1])}};paint()}));
         return li})) }
   }
   if(drill?.p){const live=drill.p.filter(x=>back||!dead.has(x[1])),sum=live.reduce((s,x)=>s+x[2],0)||1,v=val(drill,res,back);

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Opens the real window, walks through every state and saves pictures: scripts/self-test.sh FOLDER [--virtual-notch]
-# Quitting is tried only on three throwaway apps built here, never on yours.
+# Needs scripts/build-app.sh --testing first. Quitting is tried only on three throwaway apps built here, never on yours.
 set -e
 OUT=$(mkdir -p "$1" && cd "$1" && pwd); shift
 cd "$(dirname "$0")/.."
@@ -25,7 +25,7 @@ final class D: NSObject, NSApplicationDelegate {
             // A real save question, answered by itself: Cancel after 6 seconds, then Don't Save after 2.
             asked += 1
             let a = NSAlert(), first = asked == 1
-            a.messageText = "Loadlings test: save your changes?"; a.addButton(withTitle: "Cancel"); a.addButton(withTitle: "Don't Save")
+            a.messageText = "WhoBrokeMyMac test: save your changes?"; a.addButton(withTitle: "Cancel"); a.addButton(withTitle: "Don't Save")
             let t = Timer(timeInterval: first ? 6 : 2, repeats: false) { _ in MainActor.assumeIsolated { NSApp.stopModal(withCode: first ? .alertFirstButtonReturn : .alertSecondButtonReturn) } }
             RunLoop.main.add(t, forMode: .common)
             if a.runModal() == .alertFirstButtonReturn { return .terminateCancel }
@@ -36,13 +36,13 @@ final class D: NSObject, NSApplicationDelegate {
 let d = D(); NSApplication.shared.delegate = d; NSApp.setActivationPolicy("$NAME" == "Unsaved" ? .regular : .accessory); NSApp.run()
 S
   swiftc -O "$OUT/$NAME.swift" -o "$A/MacOS/$NAME"
-  printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.loadlings.test.%s</string><key>CFBundleName</key><string>%s</string><key>CFBundleExecutable</key><string>%s</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>' "$NAME" "$NAME" "$NAME" > "$A/Info.plist"
+  printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.whobrokemymac.test.%s</string><key>CFBundleName</key><string>%s</string><key>CFBundleExecutable</key><string>%s</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>' "$NAME" "$NAME" "$NAME" > "$A/Info.plist"
 done
 # A long job for the Keep awake page to list.
 sleep 200 & JOB=$!
 trap 'kill $JOB 2>/dev/null || true' EXIT
 CODE=0
-build/Loadlings.app/Contents/MacOS/Loadlings --self-test "$OUT" "$@" || CODE=$?
+build/testing/WhoBrokeMyMac.app/Contents/MacOS/WhoBrokeMyMac --self-test "$OUT" "$@" || CODE=$?
 # An interrupted run can leave the throwaway apps open. Their helpers end with them.
 pkill -9 -f "$OUT/(Polite|Stubborn|Unsaved).app/Contents/MacOS/" || true
 exit $CODE

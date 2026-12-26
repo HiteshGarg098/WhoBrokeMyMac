@@ -1,77 +1,171 @@
-# Loadlings
+<div align="center">
 
-A Mac app that lives in the notch and names the app slowing your Mac down.
+# WhoBrokeMyMac
 
-Every app is a loadling: a small dot-matrix creature standing on a column that grows with its share of your CPU, memory, GPU, energy, network or disk. The notch stays quiet until an app strains the Mac for long enough to matter.
+**Your Mac is slow. Find out who did it.**
 
-Click a creature to look inside its app. Each process introduces itself, says what happens if you stop it, and can be stopped there. You can also quit the app or shut down a simulated phone, after a warning, or drag back through the last hour.
+A Mac app that lives in the notch and names the app slowing your Mac down.<br>
+Every app is a little dot creature. The more of your Mac it uses, the taller its column. Trouble turns it red.
 
-This is an early version with no ready-made download yet. [PRD.md](PRD.md) describes the full plan.
+![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple)
+![Apple silicon](https://img.shields.io/badge/Apple-silicon-555555)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
+![Licence: MIT](https://img.shields.io/badge/licence-MIT-3DA639)
+![Status: early version](https://img.shields.io/badge/status-early%20version-E6A23C)
 
-## Requirements
+<img src="docs/images/open.png" alt="The open panel: Google Chrome is using the most CPU, shown as a tall red column beside eight shorter ones" width="80%">
 
-- A Mac with Apple silicon and macOS 15 or later. Only macOS 26.6 on an M5 has been tested.
-- Xcode. The build script finds it in Applications. For the `swift` commands below it must be the active developer directory: `sudo xcode-select -s /Applications/Xcode.app`
+<img src="docs/images/surfacing.png" alt="The notch stretched to say Google Chrome, 31% of all CPU, for 35 seconds" width="60%">
 
-Macs and screens without a notch get a small black pill at the top centre instead.
+<sub>The real app with made-up readings.</sub>
 
-## Build and run
+</div>
 
-```sh
+## Why
+
+The fan spins up, everything stutters, and Activity Monitor offers you a table of hundreds of processes with names like `mds_stores`.
+
+WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, and what happens if you stop it. The rest of the time it looks like an ordinary notch.
+
+## Features
+
+**See it**
+- CPU, memory, GPU, energy, network and disk, for the whole Mac and for each app.
+- Hover over the notch for the top culprit. Click for everything.
+- Drag back through the last hour to see what was slowing your Mac earlier.
+- A small pill stands in on screens without a notch.
+
+**Understand it**
+- Look inside an app to see its processes. Each one says what it does, when it gets busy and what you'd lose by stopping it.
+- If it doesn't recognise a process, it says so and never guesses.
+
+**Hear about it only when it matters**
+- The notch speaks up when an app strains the Mac for long enough to count, not at every spike.
+- It notices memory that keeps climbing, and stray processes left running after their parent has gone.
+- It can tell you when a Claude Code session finishes or needs an answer.
+- It stays quiet over full-screen apps, and you can ignore any app.
+
+**Fix it**
+- Quit an app, stop one process or shut down a simulated iPhone, always after a warning.
+- See roughly how much memory came back.
+
+**Keep your Mac awake**
+- For an hour or two, until you say so, or until a build or download finishes.
+- See which apps are keeping it awake already.
+
+<div align="center">
+<img src="docs/images/inside.png" alt="Inside Google Chrome: five processes with their share of the CPU and a Stop button each" width="32%">
+<img src="docs/images/meet.png" alt="A tab helper introducing itself: I run what's inside one or more of your open tabs" width="32%">
+<img src="docs/images/quit.png" alt="The warning before quitting, with the choices Keep it open and Quit anyway" width="32%">
+</div>
+
+## Privacy
+
+- **No network requests, no account, no analytics.**
+- **Nothing about your usage is saved.** The last hour is held in memory and gone when the app closes. Only your settings are kept.
+- **No admin password.** macOS keeps some processes private, so those appear together as "macOS" with their use estimated.
+- **Process arguments can hold secrets,** so only the parts it recognises are shown, and it never reads their environment.
+- **For Claude Code messages** it reads each open session's status and folder, never the conversation. You can turn them off in Settings.
+
+## Status
+
+There's no ready-made download yet, so you build it yourself.
+
+| | |
+|---|---|
+| ✅ Built | Live readings, alerts, looking inside apps, quitting and stopping, the last hour, Keep awake, settings |
+| 🧪 Still to test | Other Macs than one M5 on macOS 26.6, a second screen, VoiceOver, real memory leaks, the 20% battery cut-off |
+| 🔜 Next | A signed download that opens without warnings |
+| 💭 Later | What drained the battery overnight, which port a process is using |
+
+**Known gaps:** energy figures are macOS's own estimates. It can't tell when you're sharing your screen, so an alert could appear during a call. GPU readings and app grouping rely on undocumented parts of macOS, and Claude Code messages on an undocumented file, so an update could break them.
+
+## Getting started
+
+You need a Mac with Apple silicon, macOS 15 or later, and Xcode.
+
+```bash
+git clone https://github.com/HiteshGarg098/WhoBrokeMyMac.git
+cd WhoBrokeMyMac
 scripts/build-app.sh
-open build/Loadlings.app
+open build/WhoBrokeMyMac.app
 ```
 
-- Hover over the notch to peek, and click it or press Control-Option-L to open it.
-- Click a creature to look inside its app, and a process's **i** to meet it. **Other apps** lists the ones too small for a column.
-- Quit an app and Loadlings says roughly how much memory came back. It also tells you when an app's memory has been climbing steadily for half an hour or more.
-- Click the cup to see which apps are keeping your Mac awake, or to keep it awake yourself for a while. It lists the jobs running now, such as builds, and can stay awake until one finishes. Afterwards it says whether your Mac slept.
-- Press Escape to go back one step, or click elsewhere to close. Switching to another app or desktop closes it too. Click the pin to keep it open instead.
-- Right-click the notch for Settings and Quit. Settings has open at login, the shortcut, which screen to use and how alerts behave.
+Hover over the notch to peek. Click it, or press **Control-Option-W**, to open it. Right-click it for Settings and Quit.
+
+<details>
+<summary>Keyboard shortcuts</summary>
 
 | Key | What it does |
 |---|---|
 | ← → | Pick a creature, or move along the line of processes |
 | ↑ ↓ | Move through an app's process list |
 | Return | Look inside, or confirm |
+| Escape | Go back one step, or close |
 | P | Pin the panel open, or unpin it |
 | 1 to 6 | Switch resource |
 | Shift ← → | Move through the last hour |
 | Command-Delete | Quit the app or stop the process |
 
-## Command line
+</details>
 
-```sh
+### In the terminal
+
+```bash
 swift build -c release
-.build/release/loadlings
-.build/release/loadlings --help
+.build/release/whobrokemymac          # the same readings, as text
+.build/release/whobrokemymac --check  # which sources of readings work on this Mac
 ```
 
-100% CPU means the whole Mac. Activity Monitor counts 100% per core, so its app figures are higher.
+If `swift` can't find what it needs, prefix it with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
 
-## Tests
+100% CPU means the whole Mac. Activity Monitor counts 100% per core, so its figures are higher.
 
-```sh
+### Tests
+
+```bash
 swift test
-scripts/build-app.sh
-scripts/self-test.sh /tmp/loadlings
 ```
 
-The last command opens the real window, checks each state and saves pictures to the folder you name. It makes three small throwaway apps there to practise quitting on, one of which briefly shows a save question, and touches no other app. Add `--virtual-notch` to test the pill. Quit Loadlings first.
+The window tests and the Keep awake experiment are described in [Development](docs/DEVELOPMENT.md).
 
-To check that Keep awake works on your Mac, run these from your own terminal with Loadlings open. The first shows that your Mac sleeps without it, and the second that it stays awake for a 10-minute job. Both turn the screen off and change no settings.
+## How it works
 
-```sh
-scripts/awake-test.py a
-scripts/awake-test.py b
+```mermaid
+flowchart LR
+    A[macOS counters<br>per process] --> B[Sampler]
+    N[GPU, network<br>and power sources] --> B
+    B --> C[Group processes<br>into apps]
+    C --> D{Straining the Mac<br>for long enough?}
+    D -->|no| E[Quiet notch]
+    D -->|yes| F[The notch names it]
+    C --> G[Open panel]
+    H[Built-in guide<br>to processes] --> G
 ```
 
-## Privacy
+It takes a reading every 5 seconds while asleep and every second while open, off the main thread. On the M5 used for testing that costs about 0.4% of one core asleep and 5% open.
 
-Loadlings makes no network requests and saves no usage data. The last hour is held in memory only. To say when Claude Code finishes or needs you, it reads the status and folder of each open session, never the conversation. You can turn those messages off in Settings. It reads the arguments a process was started with, never its environment, and shows only the parts it recognises. It needs no admin rights, so it groups the processes macOS keeps private under "macOS" and estimates their use.
+| Module | What it does |
+|---|---|
+| `WhoBrokeMyMacCore` | Readings, app grouping, alert rules, the last hour and the guide to processes |
+| `WhoBrokeMyMacApp` | The notch, the creatures and everything you click |
+| `whobrokemymac` | The command-line tool |
 
-GPU readings and app grouping rely on undocumented parts of macOS, and the Claude Code messages on an undocumented file. An update could break them.
+**Built with** Swift 6, SwiftUI and AppKit. There are no third-party libraries.
+
+**Know a process it doesn't?** The explanations live in [`Guide.swift`](Sources/WhoBrokeMyMacCore/Guide.swift), and most need only one line.
+
+## Documentation
+
+- [Product requirements](PRD.md)
+- [Development: tests, checks and pictures](docs/DEVELOPMENT.md)
+
+## Credits
+
+- [Doto](https://fonts.google.com/specimen/Doto), the dot-matrix typeface, under the [SIL Open Font License](Resources/Fonts/Doto-OFL.txt)
 
 ## Licence
 
-[MIT](LICENSE). The Doto font has its own [Open Font License](Resources/Fonts/Doto-OFL.txt).
+[MIT](LICENSE).
+
+Mac and macOS are trademarks of Apple Inc. WhoBrokeMyMac isn't affiliated with Apple or with the other companies named here.

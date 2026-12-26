@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Loadlings columns</title>
-<meta name="claude:search" content="Interactive prototype of Loadlings, a Mac notch app: dot-matrix creatures on columns show each app's share, under a Whole Mac bar showing overall CPU, memory, GPU, energy, network and disk use.">
+<title>WhoBrokeMyMac columns</title>
+<meta name="claude:search" content="Interactive prototype of WhoBrokeMyMac, a Mac notch app: dot-matrix creatures on columns show each app's share, under a Whole Mac bar showing overall CPU, memory, GPU, energy, network and disk use.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Figtree:wght@500;700&display=swap">
 <style>
@@ -149,7 +149,7 @@ h1,#mini b{font-family:Doto,var(--f)!important;font-weight:900!important;font-si
 <body>
 <div id="bar" aria-hidden="true"><div><span><b>Finder</b></span><span>File</span><span>Edit</span><span>View</span></div><div><span id="clock"></span></div></div>
 
-<section id="notch" data-s="asleep" aria-label="Loadlings">
+<section id="notch" data-s="asleep" aria-label="WhoBrokeMyMac">
   <div id="skin">
     <div id="glow"></div>
     <canvas id="ink" aria-hidden="true"></canvas>
@@ -196,7 +196,7 @@ const APPS=[
   ['Terminal',[.2,.3,.2,.1,.01,.3],[['node',8812,.79],['python3',8840,.14],['zsh',8790,.03],['qx-sync',8871,.02],['Terminal',8788,.02]]],
   ['Spotify',[.2,.4,1,.1,.2,.4],[['Spotify helper',3315,.62],['Spotify',3302,.38]]],
   ['macOS',[1.1,2.4,8,.4,.05,1.5],null],
-  ['Loadlings',[.04,.07,.3,.02,0,0],[['Loadlings',9001,1]]]
+  ['WhoBrokeMyMac',[.04,.07,.3,.02,0,0],[['WhoBrokeMyMac',9001,1]]]
 ].map(([n,b,p],i)=>({n,b,p,i}));
 const PAST=[['Xcode','cpu',36,41,34],['Xcode','pow',11,41,34],['Figma','gpu',48,53,47],['Chrome','net',28,23,19],['macOS','disk',150,13,10]];
 const SCEN={
@@ -239,17 +239,17 @@ const INFO={
   8812:['type',"I'm running vite in your my-app folder.",'It rebuilds after a change','that dev server stops until you start it again.'],
   8840:['plot',"I'm running train.py in your models folder.",'The script is calculating','the script ends and unsaved results are lost.'],
   8790:['type','I read the commands you type in Terminal.','A new Terminal window opens','that Terminal session ends.'],
-  8871:['what',"Loadlings doesn't recognise me.",null,"Loadlings can't tell what will happen.",'Started by Terminal, from your Downloads folder. No verified developer.'],
+  8871:['what',"WhoBrokeMyMac doesn't recognise me.",null,"WhoBrokeMyMac can't tell what will happen.",'Started by Terminal, from your Downloads folder. No verified developer.'],
   8788:['boss','I run every Terminal window.','A command prints a lot of text','all Terminal windows close, and so does anything running in them.'],
   3315:['page','I draw the Spotify window.','Lyrics or video are showing','the window may go blank until you reopen it.'],
   3302:['music','I play your music.','Songs are downloading','the music stops and Spotify closes.'],
-  9001:['beat',"I'm Loadlings. I read usage and draw this panel.",'This panel is open',null]
+  9001:['beat',"I'm WhoBrokeMyMac. I read usage and draw this panel.",'This panel is open',null]
 };
 /* culprit rules from the PRD: most pressured resource first, then its biggest user */
 function judge(m){
   let best=null;
   for(const k of RK){ if(k==='net')continue;
-    for(const a of APPS){ if(m===0&&ignored.has(a.n)||a.n==='Loadlings')continue;
+    for(const a of APPS){ if(m===0&&ignored.has(a.n)||a.n==='WhoBrokeMyMac')continue;
       const v=val(a,k,m); let p=v/RES[k].lim;
       if(k==='mem')p=total(k,m)>13?p+.35:p*.6;
       if(k==='pow')p*=.75;
@@ -463,9 +463,9 @@ function paint(){
   if(key!==actKey){actKey=key;const A=[];
     if(ask)A.push(btn('Cancel','',()=>{ask.undo?.();ask=null;paint()}),btn(ask.ok,'bad',()=>{const f=ask.f;ask=null;f();paint()}));
     else if(busy){if(busy.stuck)A.push(btn('Wait','',()=>{busy=null;paint()}),btn('Force quit','bad',()=>{const a=busy.a;busy=null;ask={h:`Force quit ${a.n}?`,p:'Unsaved work will be lost.',ok:'Force quit',f:()=>kill(a)};paint()}))}
-    else if(meet){const x=meet;if(!back&&INFO[x[1]][3]&&drill.n!=='Loadlings')A.push(btn('Stop','go',()=>askStop(x)))}
+    else if(meet){const x=meet;if(!back&&INFO[x[1]][3]&&drill.n!=='WhoBrokeMyMac')A.push(btn('Stop','go',()=>askStop(x)))}
     else if(drill){
-      if(!back&&drill.p&&drill.n!=='Loadlings'){const a=drill,on=ignored.has(a.n);A.push(btn(on?'Stop ignoring':'Ignore','',()=>{on?ignored.delete(a.n):ignored.add(a.n);paint()}),btn('Quit','go',()=>quit(a)))}}
+      if(!back&&drill.p&&drill.n!=='WhoBrokeMyMac'){const a=drill,on=ignored.has(a.n);A.push(btn(on?'Stop ignoring':'Ignore','',()=>{on?ignored.delete(a.n):ignored.add(a.n);paint()}),btn('Quit','go',()=>quit(a)))}}
     else if(!back&&j.bad)A.push(j.a.p?btn(`Quit ${j.a.n}`,'go',()=>quit(j.a)):btn('Why?','',()=>{drill=j.a;paint()}));
     $('#acts').replaceChildren(...A);
     const Hm=$('#home');Hm.hidden=!drill||!!ask||!!busy;Hm.setAttribute('aria-label',meet?`Back to ${drill.n}`:'Back to all apps');
@@ -477,13 +477,13 @@ function paint(){
     if(meet){const I=INFO[meet[1]],no=!!ask,row=(a,b)=>{const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=a;d.textContent=b;return[t,d]},cap=q=>q[0].toUpperCase()+q.slice(1);
       M.classList.toggle('no',no);M.classList.remove('in');void M.offsetWidth;M.classList.add('in');
       M.children[0].textContent=no?`If you stop me, ${I[3]}`:I[1];
-      M.children[1].replaceChildren(...no?[]:[...I[4]?row('What Loadlings can tell',I[4]):[],...I[2]?row('Busy when',I[2]+'.'):[],...I[3]?row('If you stop it',cap(I[3])):[]])}
-    if(drill){ if(!drill.p){const li=document.createElement('li'),q=document.createElement('p');q.textContent='macOS keeps its own processes private, so this figure is an estimate. It usually settles by itself, and Loadlings never offers to quit it.';li.append(q);L.replaceChildren(li)}
+      M.children[1].replaceChildren(...no?[]:[...I[4]?row('What WhoBrokeMyMac can tell',I[4]):[],...I[2]?row('Busy when',I[2]+'.'):[],...I[3]?row('If you stop it',cap(I[3])):[]])}
+    if(drill){ if(!drill.p){const li=document.createElement('li'),q=document.createElement('p');q.textContent='macOS keeps its own processes private, so this figure is an estimate. It usually settles by itself, and WhoBrokeMyMac never offers to quit it.';li.append(q);L.replaceChildren(li)}
       else L.replaceChildren(...drill.p.filter(x=>back||!dead.has(x[1])).map(x=>{const li=document.createElement('li'),n=document.createElement('span'),s=document.createElement('small'),v=document.createElement('b');
         const i=document.createElement('button');li.dataset.row=x[1];
         i.className='info';i.textContent='i';i.setAttribute('aria-label','About '+x[0]);i.onclick=()=>show(x);
         n.textContent=x[0];s.textContent='Process '+x[1];n.append(i,s);v.dataset.pid=x[1];li.append(n,v);
-        if(!back&&drill.n!=='Loadlings')li.append(btn('Stop','',()=>askStop(x)));
+        if(!back&&drill.n!=='WhoBrokeMyMac')li.append(btn('Stop','',()=>askStop(x)));
         return li})) }
   }
   if(drill?.p){const live=drill.p.filter(x=>back||!dead.has(x[1])),sum=live.reduce((s,x)=>s+x[2],0)||1,v=val(drill,res,back);

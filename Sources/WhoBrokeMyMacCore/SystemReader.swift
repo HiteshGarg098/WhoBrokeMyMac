@@ -1,0 +1,43 @@
+import Darwin
+import Foundation
+import IOKit.ps
+
+enum SystemReader {
+    static func read() -> SystemCounters {
+        var s = SystemCounters()
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
+
+        var load = host_cpu_load_info()
+        var n = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
+        _ = withUnsafeMutablePointer(to: &load) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { host_statistics(host, HOST_CPU_LOAD_INFO, $0, &n) }
+        }
+        let t = load.cpu_ticks // user, system, idle, nice
+        s.cpuBusyTicks = UInt64(t.0) + UInt64(t.1) + UInt64(t.3)
+        s.cpuTotalTicks = s.cpuBusyTicks + UInt64(t.2)
+
+        var vm = vm_statistics64()
+        n = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
+        _ = withUnsafeMutablePointer(to: &vm) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { host_statistics64(host, HOST_VM_INFO64, $0, &n) }
+        }
+        // The same sum Activity Monitor calls "Memory Used": app + wired + compressed.
+        let app = UInt64(vm.internal_page_count) - min(UInt64(vm.purgeable_count), UInt64(vm.internal_page_count))
+        s.memoryUsed = (app + UInt64(vm.wire_count) + UInt64(vm.compressor_page_count)) * UInt64(getpagesize())
+        s.memoryCapacity = sysctl("hw.memsize") ?? 0
+        s.pressure = MemoryPressure(rawValue: Int(sysctl("kern.memorystatus_vm_pressure_level", as: Int32.self) ?? 1)) ?? .normal
+        s.swapUsed = sysctl("vm.swapusage", as: xsw_usage.self)?.xsu_used ?? 0
+        if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let kind = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() {
+            s.onBattery = kind as String == kIOPMBatteryPowerKey
+        }
+        return s
+    }
+
+    static func sysctl<T>(_ name: String, as: T.Type = UInt64.self) -> T? {
+        let p = UnsafeMutablePointer<T>.allocate(capacity: 1)
+        defer { p.deallocate() }
+        var size = MemoryLayout<T>.size
+        return sysctlbyname(name, p, &size, nil, 0) == 0 ? p.pointee : nil
+    }
+}

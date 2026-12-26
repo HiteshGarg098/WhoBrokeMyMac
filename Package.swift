@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "Loadlings",
+    name: "WhoBrokeMyMac",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "LoadlingsCore", targets: ["LoadlingsCore"]),
-        .executable(name: "loadlings", targets: ["loadlings"]),
+        .library(name: "WhoBrokeMyMacCore", targets: ["WhoBrokeMyMacCore"]),
+        .executable(name: "whobrokemymac", targets: ["whobrokemymac"]),
     ],
     targets: [
-        .target(name: "LoadlingsCore"),
-        .executableTarget(name: "loadlings", dependencies: ["LoadlingsCore"]),
-        .executableTarget(name: "LoadlingsApp", dependencies: ["LoadlingsCore"]),
-        .testTarget(name: "LoadlingsTests", dependencies: ["LoadlingsCore", "LoadlingsApp"]),
+        .target(name: "WhoBrokeMyMacCore"),
+        .executableTarget(name: "whobrokemymac", dependencies: ["WhoBrokeMyMacCore"]),
+        .executableTarget(name: "WhoBrokeMyMacApp", dependencies: ["WhoBrokeMyMacCore"]),
+        .testTarget(name: "WhoBrokeMyMacTests", dependencies: ["WhoBrokeMyMacCore", "WhoBrokeMyMacApp"]),
     ]
 )
