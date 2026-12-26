@@ -40,7 +40,7 @@ Free and open source, for Mac users who notice slowdowns but don't want to inter
 | **Peek** | Hover for 150 ms | A small drop-down with the top culprit, the reason, and overall CPU and memory use. If nothing is wrong: "All calm". |
 | **Open** | Click, or keyboard shortcut (Control-Option-L) | Overall usage, app columns, resource selector, timeline and actions. |
 
-Open closes on Escape, a click outside, or the shortcut. Surfacing never takes keyboard focus or blocks clicks outside its visible shape.
+Open closes on Escape, a click outside, the shortcut, or a switch to another app or desktop. Switches caused by quitting an app from Loadlings don't count. A pin keeps it open through clicks and switches, and ends when the panel closes. Surfacing never takes keyboard focus or blocks clicks outside its visible shape.
 
 ### 3.2 Open view
 

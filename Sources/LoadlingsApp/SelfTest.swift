@@ -198,6 +198,7 @@ enum SelfTest {
             shot("22-unsaved"); await wait(3.2); check("Loadlings says it hasn't closed", m.closing?.stage == .stuck && !unsaved.isTerminated)
             m.dismissClosing(); await wait(2); check("cancelling in the app keeps it open", !unsaved.isTerminated && m.closing == nil)
             m.askToQuit(app); m.confirm(); await wait(4); check("answering the app lets it close", unsaved.isTerminated && m.closing == nil)
+            await wait(0.8); check("the panel stays open through all that", m.state == .open)
         } else { check("found the app with unsaved work", false) }
 
         // An app that refuses.
@@ -274,6 +275,23 @@ enum SelfTest {
                 await wait(2.6); shot("28-finished"); check("it ends with the job", !m.awake.isOn && !held()); check("and says so", m.notice?.title == "sleep finished" && m.state == .surfacing)
             } else { check("the short job starts", false) }
         } else { print("skip Keep awake: \(m.awake.note ?? "")") }
+        // Moving on to another app closes the panel, unless it is pinned.
+        c.go(.asleep); await wait(0.9)
+        let front = NSWorkspace.shared.frontmostApplication, visitor = try? await NSWorkspace.shared.openApplication(at: dir.appendingPathComponent("Unsaved.app"), configuration: quiet)
+        c.go(.open); await wait(2.4)
+        check("it waits for a switch", m.state == .open && visitor?.isActive == false)
+        visitor?.activate(); await wait(1.2)
+        check("switching apps closes it", visitor?.isActive == true && m.state == .asleep)
+        c.go(.open); await wait(0.9)
+        click(CGPoint(x: c.panel.frame.width - 135, y: c.panel.frame.height - (m.layout.isVirtual ? 28 : 60))); await wait(0.6)
+        check("the pin turns on", m.isPinned); shot("36-pinned")
+        front?.activate(); await wait(1)
+        check("pinned, it stays open", m.state == .open && front?.isActive == true && visitor?.isActive == false)
+        visitor?.forceTerminate(); await wait(0.5)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil); await wait(0.3); check("also when the desktop changes", m.state == .open)
+        key(53, "\u{1b}", []); await wait(0.9); check("Escape closes and unpins it", m.state == .asleep && !m.isPinned)
+        c.go(.open); await wait(0.9)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil); await wait(0.9); check("unpinned, a desktop change closes it", m.state == .asleep)
         check("this is not full screen", !FullScreen.isOn(m.layout.screen))
     }
 }

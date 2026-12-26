@@ -80,6 +80,12 @@ final class NotchController {
         for (name, paused) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
             ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.model.pause(paused) } }
         }
+        // Command-Tab and swiping between desktops involve no click.
+        ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, pid = app?.processIdentifier, id = app?.bundleIdentifier
+            MainActor.assumeIsolated { if pid != getpid() { self?.movedOn(to: id) } }
+        }
+        ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.movedOn(to: nil) } }
         // Nobody can see an alert on a locked screen, so don't spend one there.
         for (name, paused) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
@@ -113,6 +119,12 @@ final class NotchController {
     /// Clicks elsewhere that closed the panel. The self-test uses this to tell a person at the Mac from a fault.
     private(set) var outsideClicks = 0
 
+    private func movedOn(to app: String?) {
+        guard model.state == .open, !model.isPinned, !model.causedSwitch(to: app) else { return }
+        log("moved on" + (app.map { " to " + $0 } ?? ""))
+        go(.asleep)
+    }
+
     func go(_ new: NotchState) {
         pending?.cancel()
         let old = model.state
@@ -126,7 +138,10 @@ final class NotchController {
             panel.acceptsKeys = true
             panel.makeKeyAndOrderFront(nil)
             outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-                MainActor.assumeIsolated { self?.outsideClicks += 1; self?.go(.asleep) }
+                MainActor.assumeIsolated {
+                    guard let self, !self.model.isPinned else { return }
+                    self.outsideClicks += 1; self.go(.asleep)
+                }
             }
         } else if old == .open {
             if let outside { NSEvent.removeMonitor(outside) }

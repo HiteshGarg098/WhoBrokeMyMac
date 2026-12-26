@@ -95,6 +95,8 @@ final class AppModel {
     /// The apps that had columns on the way in. Fixed, so nothing jumps in or out of the list.
     @ObservationIgnored private var restHidden: Set<String>?
     private(set) var gain: Gain?
+    /// Keeps the panel open while other apps are used. Ends when the panel closes.
+    var isPinned = false
     @ObservationIgnored private var leaving: (memory: Double, total: Double)?
     private(set) var growing: Growth?
     @ObservationIgnored private var growth = GrowthWatch()
@@ -147,6 +149,7 @@ final class AppModel {
         state = new
         if new != .surfacing && new != .peek { notice = nil }
         back = 0; drill = nil; meeting = nil; ask = nil; rows = []; intros = [:]; chosen = nil; isAwakePage = false; isRestPage = false; restRows = []
+        if new != .open { isPinned = false }
         if gain?.freed != nil { gain = nil }
         // An old "hasn't closed" is no longer news. The app was probably kept open on purpose.
         if let c = closing, c.stage != .waiting, c.began.timeIntervalSinceNow < -60 { dismissClosing() }
@@ -463,6 +466,9 @@ final class AppModel {
         case 51 where command:
             if ask != nil || closing != nil { return true }
             if let m = meeting { askToStop(m) } else if let drill, canQuit(drill) { askToQuit(drill) } else { return false }
+        case 35:
+            guard !command, ask == nil else { return false }
+            isPinned.toggle()
         default:
             // The number row, 1 to 6.
             guard let n = [18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5][Int(code)], ask == nil, !command else { return false }
@@ -551,6 +557,12 @@ final class AppModel {
         case .process(let r): ask = .forceStop(r)
         case nil: break
         }
+    }
+
+    /// Quitting an app can bring it, or the next app, to the front. That isn't the person moving on.
+    func causedSwitch(to id: String?) -> Bool {
+        if let c = closing { if c.stage == .waiting { return true }; if case .app(let a) = c.target, let id, Self.bundleID(a) == id { return true } }
+        return burst.map { $0.at.timeIntervalSinceNow > -2 } ?? false
     }
 
     func dismissClosing() { watching?.cancel(); closing = nil; arrange() }

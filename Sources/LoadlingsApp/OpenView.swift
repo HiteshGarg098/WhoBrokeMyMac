@@ -72,6 +72,7 @@ struct OpenView: View {
         } else if let m = model.meeting {
             if model.canStop(m) { Pill("Stop", .main) { model.askToStop(m) } }
         } else if let app = model.drill {
+            pin
             if !AppModel.isProtected(app) || app == .macOS { Pill(model.isIgnored(app) ? "Stop ignoring" : "Ignore") { model.toggleIgnore(app) }.help("Turn alerts about \(app.name) off or on") }
             if model.canQuit(app) { Pill(app.simulatedDevice == nil ? "Quit" : "Shut down", .main) { model.askToQuit(app) } }
         } else if model.back == 0, !model.isRestPage {
@@ -80,6 +81,7 @@ struct OpenView: View {
                 if model.canQuit(c.app), c.app.simulatedDevice == nil { Pill("Quit", .main) { model.askToQuit(c.app) }.accessibilityLabel("Quit \(c.app.name)") }
                 else { Pill("Look inside", .main) { model.look(inside: c.app.id) } }
             } else if model.gain == nil, let g = model.growing { Pill("Look inside", .main) { model.look(inside: g.app.id) } }
+            pin
             Button { model.showAwake() } label: {
                 DotArt(rows: DotArt.cup, pitch: 2.1, color: model.awake.isOn ? Palette.lit : Palette.soft).frame(width: 32, height: 32)
                     .background(model.awake.isOn ? Color(white: 0.25) : .clear, in: Circle()).contentShape(Rectangle())
@@ -87,7 +89,17 @@ struct OpenView: View {
             .buttonStyle(.plain).help("Keep awake").accessibilityLabel(model.awake.isOn ? "Keep awake, on \(model.awakeUntil)" : "Keep awake, off")
             Button(action: showSettings) { Image(systemName: "gearshape.fill").font(.system(size: 14)).foregroundStyle(Palette.soft).frame(width: 32, height: 32).contentShape(Rectangle()) }
                 .buttonStyle(.plain).help("Settings").accessibilityLabel("Settings")
+        } else if model.isRestPage { pin }
+    }
+
+    private var pin: some View {
+        let on = model.isPinned
+        return Button { model.isPinned.toggle() } label: {
+            Image(systemName: on ? "pin.fill" : "pin").font(.system(size: 14, weight: .semibold)).foregroundStyle(on ? Palette.lit : Palette.soft).frame(width: 32, height: 32)
+                .background(on ? Color(white: 0.25) : .clear, in: Circle()).contentShape(Rectangle())
         }
+        .buttonStyle(.plain).help(on ? "Unpin, so this closes when you move on" : "Keep this open while you use other apps")
+        .accessibilityLabel("Keep open").accessibilityAddTraits(on ? .isSelected : [])
     }
 
     // MARK: Whole Mac
