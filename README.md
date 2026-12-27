@@ -45,7 +45,7 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 **Hear about it only when it matters**
 - The notch speaks up when an app strains the Mac for long enough to count, not at every spike.
 - It notices memory that keeps climbing, and stray processes left running after their parent has gone.
-- It can tell you when a Claude Code session finishes or needs an answer.
+- It can tell you when a Claude Code session finishes or needs an answer. This is off until you turn it on.
 - It stays quiet over full-screen apps, and you can ignore any app.
 
 **Fix it**
@@ -68,7 +68,7 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 - **Nothing about your usage is saved.** The last hour is held in memory and gone when the app closes. Only your settings are kept.
 - **No admin password.** macOS keeps some processes private, so those appear together as "macOS" with their use estimated.
 - **Process arguments can hold secrets,** so only the parts it recognises are shown, and it never reads their environment.
-- **For Claude Code messages** it reads each open session's status and folder, never the conversation. You can turn them off in Settings.
+- **For Claude Code** it reads each open session's status and folder, never the conversation. Messages about them are off until you turn them on in Settings.
 
 ## Status
 
@@ -77,11 +77,11 @@ There's no ready-made download yet, so you build it yourself.
 | | |
 |---|---|
 | ✅ Built | Live readings, alerts, looking inside apps, quitting and stopping, the last hour, Keep awake, settings |
-| 🧪 Still to test | Other Macs than one M5 on macOS 26.6, a second screen, VoiceOver, real memory leaks, the 20% battery cut-off |
+| 🧪 Still to test | Other Macs than one M5 on macOS 26.6, a second screen, VoiceOver, the 20% battery cut-off on a battery that is really running down |
 | 🔜 Next | A signed download that opens without warnings |
 | 💭 Later | What drained the battery overnight, which port a process is using |
 
-**Known gaps:** energy figures are macOS's own estimates. It can't tell when you're sharing your screen, so an alert could appear during a call. GPU readings and app grouping rely on undocumented parts of macOS, and Claude Code messages on an undocumented file, so an update could break them.
+**Known gaps:** energy figures are macOS's own estimates, so they are shown but never trigger an alert. It can't tell when you're sharing your screen, so an alert could appear during a call. GPU readings and app grouping rely on undocumented parts of macOS, and Claude Code messages on an undocumented file, so an update could break them.
 
 ## Getting started
 

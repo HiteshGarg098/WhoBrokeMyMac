@@ -47,7 +47,7 @@ Ideas for launch videos, posts and the website. Add a row whenever we build a sm
 
 | Small thing | Why people will like it | Film |
 |---|---|---|
-| "Claude needs you" when a Claude Code session is waiting | You stop checking the terminal | Yes |
+| "Claude needs you" when a Claude Code session is waiting (off until turned on) | You stop checking the terminal | Yes |
 | Keep awake until a build or download ends | You pick the job from a list | Yes |
 | Each simulated iPhone is its own creature, and can be shut down | They're easy to forget and use a lot of memory | No |
 | It warns you if Xcode is testing on that phone | It saves a test run | No |

@@ -92,7 +92,7 @@ final class Settings {
         self.store = store
         ignored = store.dictionary(forKey: "ignored") as? [String: String] ?? [:]
         glowOnly = store.bool(forKey: "glowOnly")
-        tellsAboutClaude = store.object(forKey: "tellsAboutClaude") as? Bool ?? true
+        tellsAboutClaude = store.object(forKey: "tellsAboutClaude") as? Bool ?? false
         awakeScreen = store.bool(forKey: "awakeScreen")
         screen = store.string(forKey: "screen").flatMap(ScreenChoice.init) ?? .active
         // "inMenuBar" was used for a few hours on 27 December 2026.
@@ -196,6 +196,7 @@ struct SettingsView: View {
                     }
                 }
                 Toggle("Say when Claude Code finishes or needs you", isOn: $settings.tellsAboutClaude)
+                if settings.tellsAboutClaude { Text("Reads each open session's status and folder, never the conversation.").foregroundStyle(.secondary) }
             } header: { Text("Alerts") }
             Section {
                 Toggle("Keep the screen on too", isOn: $settings.awakeScreen)

@@ -21,6 +21,8 @@ public struct CulpritEngine: Sendable {
         public var disk = 200.0 * 1_048_576
         /// Watts, and the least share of all apps' energy that counts as dominating it.
         public var energy = 3.0, energyShare = 0.5
+        /// Off until the estimate has been checked against another tool. Blaming the wrong app is worse than saying nothing.
+        public var blamesEnergy = false
         public var cpuSeconds = 30.0, leftoverSeconds = 300.0, gpuSeconds = 60.0, diskSeconds = 60.0, memorySeconds = 60.0, energySeconds = 300.0
         public var quietSeconds = 900.0
         /// How long memory must be fine before running low counts as a new problem.
@@ -80,7 +82,7 @@ public struct CulpritEngine: Sendable {
         for app in apps {
             consider(app, .cpu, app.usage.cpu / (app.app.isLeftover ? limits.leftover : limits.cpu))
             consider(app, .disk, app.usage.disk / limits.disk)
-            if s.onBattery, app.usage.energy >= s.total.energy * limits.energyShare { consider(app, .energy, app.usage.energy / limits.energy) }
+            if limits.blamesEnergy, s.onBattery, app.usage.energy >= s.total.energy * limits.energyShare { consider(app, .energy, app.usage.energy / limits.energy) }
             // Heavy GPU use is expected from the app in front.
             if app.app.id != frontmost { consider(app, .gpu, app.usage.gpu / limits.gpu) }
         }

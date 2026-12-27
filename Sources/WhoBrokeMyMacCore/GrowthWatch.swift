@@ -48,7 +48,9 @@ public struct GrowthWatch: Sendable {
             guard gained >= limits.bytes, v[n - 1] >= v[0] * limits.times else { continue }
             let climbs = (1..<n).map { v[$0] - v[$0 - 1] >= fair }
             if climbs[n - 2], climbs.count(where: { $0 }) * 5 >= climbs.count * 4 {
-                return Growth(app: app, from: v[0], to: latest, minutes: n * limits.window)
+                // The oldest block may be only partly filled, so count the minutes really seen.
+                let seen = (1...n * limits.window).last { (h.moment(minutesAgo: $0, at: now)?.apps[app]?.memory ?? 0) > 0 }
+                return Growth(app: app, from: v[0], to: latest, minutes: seen ?? n * limits.window)
             }
         }
         return nil

@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
-"""Does Keep awake really keep this Mac awake? Run these from your own terminal, in this order:
+"""Does Keep awake really keep this Mac awake? Run these from your own terminal:
+
+    scripts/awake-test.py jobs  1 to 2 minutes, nothing to click. Real jobs that finish, fail, crash or pause.
+    scripts/awake-test.py sleep About 12 minutes, nothing to click. The Mac stays awake for a job, then really sleeps.
+
+Those two need scripts/build-app.sh --testing first. These use the app you have open, and you click in it:
 
     scripts/awake-test.py quick 2 minutes, screen on. Is it tied to the one job you pick?
     scripts/awake-test.py a     WhoBrokeMyMac off. The Mac should go to sleep.
     scripts/awake-test.py b     WhoBrokeMyMac waits for a 10-minute job. The Mac should sleep only after it.
 
-For a and b, leave the Mac alone with the lid open once the screen goes dark. The script changes no settings.
+For sleep, a and b, leave the Mac alone with the lid open once the screen goes dark. The script changes no settings.
 """
-import json, os, re, subprocess, sys, tempfile, time
+import http.server, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "build/testing/WhoBrokeMyMac.app/Contents/MacOS/WhoBrokeMyMac")
 NOTES = os.path.join(tempfile.gettempdir(), "whobrokemymac-awake-test.json")
 DISPLAY = "Prevent sleep while display is on"
 KINDS = ("PreventUserIdleSystemSleep", "PreventSystemSleep", "PreventUserIdleDisplaySleep", "NoIdleSleepAssertion", "NoDisplaySleepAssertion")
@@ -160,6 +167,186 @@ def quick(seconds=90):
                     j.terminate()
 
 
+def holders():
+    """The process numbers macOS lists as stopping sleep."""
+    text = subprocess.run(["pmset", "-g", "assertions"], capture_output=True, text=True).stdout
+    return {int(m[1]) for m in re.finditer(r"^\s*pid (\d+)\(.+?\): \[\w+\] \S+ PreventUserIdleSystemSleep ", text, re.M)}
+
+
+def hold(pid, *more):
+    return subprocess.Popen([APP, "--hold-job", str(pid), *more], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+
+def built():
+    if not os.path.exists(APP):
+        print("Run scripts/build-app.sh --testing first.")
+    return os.path.exists(APP)
+
+
+class Slow(http.server.BaseHTTPRequestHandler):
+    """Sends a file over about 20 seconds. /broken stops halfway."""
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "200000")
+        self.end_headers()
+        for _ in range(50 if self.path == "/broken" else 100):
+            self.wfile.write(b"x" * 2000)
+            self.wfile.flush()
+            time.sleep(0.2 if self.path != "/broken" else 0.36)
+
+    def log_message(self, *_):
+        pass
+
+
+def jobs():
+    """Each job gets its own copy of the app, which picks it from its own list. macOS's list is the judge."""
+    if not built():
+        return 1
+    top, server = tempfile.mkdtemp(), http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url, lines, lock, started = f"http://127.0.0.1:{server.server_port}", {}, threading.Lock(), []
+
+    def run(name, command, during=None, unlisted=False, code=0, env=None):
+        folder = os.path.join(top, name.replace(" ", "-"))
+        os.mkdir(folder)
+        problems, facts, job, app = [], [], None, None
+        try:
+            job = subprocess.Popen(command, cwd=folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+            app = hold(job.pid, *(["--unlisted"] if unlisted else []))
+            started.extend([job, app])
+            said = app.stdout.readline().strip()
+            facts.append(said)
+            if app.stdout.readline().strip() != "HOLDING":
+                problems.append("the app never held it")
+                return
+            time.sleep(0.3)
+            if job.poll() is not None:
+                problems.append("the job ended before it could be checked")
+                return
+            if app.pid not in holders():
+                problems.append("macOS doesn't list it")
+            if during:
+                threading.Thread(target=during, args=(job, app), daemon=True).start()
+            looks = 0
+            while job.poll() is None:
+                held = app.pid in holders()
+                if name == "the app crashes" and app.poll() is not None:
+                    time.sleep(0.5)
+                    if app.pid in holders():
+                        problems.append("still held after the crash")
+                    if job.poll() is not None:
+                        problems.append("the job died with the app")
+                    facts.append("macOS dropped the request, and the job carried on")
+                    return
+                if not held and job.poll() is None:
+                    time.sleep(0.3)
+                    if job.poll() is None:
+                        problems.append("let go while the job was running")
+                        return
+                looks += 1
+                time.sleep(0.5)
+            end = time.time()
+            if (job.returncode == 0) != (code == 0):
+                problems.append(f"the job ended with {job.returncode}, which isn't what this test needs")
+            while app.pid in holders() and time.time() - end < 5:
+                time.sleep(0.1)
+            if app.pid in holders():
+                problems.append("still held 5 s after the end")
+            elif app.poll() is not None:
+                problems.append("the app closed, so letting go proves nothing")
+            facts.append(f"held at all {looks} looks, let go {time.time() - end:.1f} s after the end")
+        except Exception as e:
+            problems.append(repr(e))
+        finally:
+            with lock:
+                lines[name] = problems
+                print("FAIL" if problems else "ok  ", f"{name}:", "; ".join(problems + facts), flush=True)
+            for p in (job, app):
+                if p and p.poll() is None:
+                    p.kill()
+
+    def pause(job, _):
+        job.send_signal(signal.SIGSTOP)
+        time.sleep(6)
+        job.send_signal(signal.SIGCONT)
+
+    with open(os.path.join(top, "Makefile"), "w") as f:
+        f.write("all:\n" + "\t/bin/sleep 5\n" * 4)
+    env = dict(os.environ)
+    if os.path.isdir("/Applications/Xcode.app"):
+        env.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
+    cases = [
+        ("a job that finishes", ["/bin/sleep", "20"]),
+        ("a longer one beside it", ["/bin/sleep", "32"]),
+        ("a job that is killed", ["/bin/sleep", "300"], lambda j, _: (time.sleep(6), j.kill()), False, 1),
+        ("a job that is paused and resumed", ["/bin/sleep", "20"], pause),
+        ("a download", ["/usr/bin/curl", "-sf", "-o", "file", url + "/file"]),
+        ("a download that fails", ["/usr/bin/curl", "-sf", "-o", "file", url + "/broken"], None, False, 1),
+        ("a build with several steps", ["/usr/bin/make", "-f", os.path.join(top, "Makefile")], None, False, 0, env),
+        ("a real Swift build", ["/usr/bin/swift", "build", "-j", "2", "--package-path", ROOT, "--scratch-path", os.path.join(top, "build")], None, False, 0, env),
+        ("a script picked on its own page", ["/usr/bin/python3", "-c", "import time; time.sleep(20)"], None, True, 0, env),
+        ("the app crashes", ["/bin/sleep", "40"], lambda _, a: (time.sleep(3), a.kill())),
+    ]
+    if shutil.which("npm"):
+        with open(os.path.join(top, "package.json"), "w") as f:
+            json.dump({"name": "test", "version": "1.0.0", "scripts": {"build": "/bin/sleep 20"}}, f)
+        cases.append(("an npm build", [shutil.which("npm"), "--prefix", top, "run", "build"]))
+    if shutil.which("ffmpeg"):
+        cases.append(("a video encode", [os.path.realpath(shutil.which("ffmpeg")), "-loglevel", "quiet", "-re", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "20", "out.mp4"]))
+    threads = [threading.Thread(target=run, args=c) for c in cases]
+    try:
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    finally:
+        for p in started:
+            if p.poll() is None:
+                p.kill()
+        server.shutdown()
+        shutil.rmtree(top, ignore_errors=True)
+    failed = sum(1 for p in lines.values() if p) + len(cases) - len(lines)
+    print("PASS: every job was held to its end and no longer." if not failed else f"FAIL: {failed} of {len(cases)}")
+    return 1 if failed else 0
+
+
+def real_sleep(minutes):
+    """One run answers both questions: awake during the job, and asleep after it under the same conditions."""
+    if not built():
+        return 1
+    print("The Mac must stay awake for a job, then go to sleep by itself.")
+    wait_until_clear()
+    job = subprocess.Popen(["/bin/sleep", str(int(minutes * 60))])
+    app = hold(job.pid)
+    try:
+        print(app.stdout.readline().strip())
+        if app.stdout.readline().strip() != "HOLDING":
+            print("FAIL: the app never held the job.")
+            return 1
+        print(f"Holding for a {minutes:g}-minute job. Come back in {minutes + 5:g} minutes, then press a key to see the result.")
+        screen_off()
+        ended = []
+
+        def stop(slept):
+            if not ended and job.poll() is not None:
+                ended.append(time.time())
+            return bool(ended) and (slept or time.time() - ended[0] > 900)
+
+        _, sleeps, samples = watch(stop, minutes * 60 + 1200)
+        end = ended[0] if ended else time.time()
+        after = [s for s in sleeps if s[0] >= end - 1]
+        verdict, why = judge(end, sleeps, samples, after[0][0] - end if after else 0)
+        why = why.split("\nWithout")[0]
+        if verdict == "PASS":
+            why += f"\nNothing else kept it awake for at least {span(longest_alone([s for s in samples if s[0] <= end]))} in a row."
+        print(f"Job ended at {clock(end)}.\n{verdict}: {why}")
+        return 0 if verdict == "PASS" else 1
+    finally:
+        for p in (job, app):
+            if p.poll() is None:
+                p.kill()
+
+
 def round_a():
     print("Round A: WhoBrokeMyMac must not be keeping your Mac awake.")
     wait_until_clear()
@@ -216,6 +403,10 @@ if __name__ == "__main__":
     try:
         if args[:1] == ["quick"]:
             sys.exit(quick(int(args[1]) if len(args) > 1 else 90))
+        if args[:1] == ["jobs"]:
+            sys.exit(jobs())
+        if args[:1] == ["sleep"]:
+            sys.exit(real_sleep(float(args[1]) if len(args) > 1 else 8))
         if args[:1] == ["a"]:
             sys.exit(round_a())
         if args[:1] == ["b"]:

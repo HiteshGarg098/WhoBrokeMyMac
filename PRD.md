@@ -140,7 +140,7 @@ A command-line process whose parent has closed, that macOS doesn't list as a bac
 
 ### 3.8 Claude Code sessions
 
-Each session shows whether it is working, idle or waiting for an answer. When one stops after at least a minute of work, the notch says "Claude is done" or "Claude needs you", with the folder. A message waits for up to a minute behind an alert, then is dropped. It can be turned off in Settings.
+Each session shows whether it is working, idle or waiting for an answer. When one stops after at least a minute of work, the notch says "Claude is done" or "Claude needs you", with the folder. A message waits for up to a minute behind an alert, then is dropped. Messages are off until turned on in Settings.
 
 The status comes from the file Claude Code keeps for each open session. That file isn't documented, so anything unfamiliar is ignored. Only the process number, status and folder are used.
 
@@ -192,7 +192,7 @@ The status comes from the file Claude Code keeps for each open session. That fil
 | CPU | One app exceeds 1.5 cores for 30 seconds (15% of a 10-core Mac) |
 | Memory | macOS reports critical pressure, or warning pressure for 60 seconds |
 | GPU | One app exceeds 80% for 60 seconds, and is not frontmost |
-| Energy | On battery, one app uses at least 3 W and half of all estimated energy for 5 minutes |
+| Energy | Never, until the estimate has been checked against another tool. The rule is written but off: on battery, one app uses at least 3 W and half of all estimated energy for 5 minutes |
 | Network | Never surfaces by itself; visible in the open view |
 | Disk | One app exceeds 200 MB/s for 60 seconds |
 

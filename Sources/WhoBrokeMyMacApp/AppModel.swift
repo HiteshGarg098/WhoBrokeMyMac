@@ -160,7 +160,9 @@ final class AppModel {
     func pause(_ on: Bool) { if on != paused { paused = on; applyRate() } }
 
     /// Seconds, still counting while the Mac sleeps.
-    var now: Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 }
+    var now: Double { clock() }
+    /// Replaced in tests, to make an hour pass quickly.
+    @ObservationIgnored var clock: () -> Double = { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 }
 
     func enter(_ new: NotchState) {
         let wasIdle = state == .asleep || state == .surfacing, about = notice?.app

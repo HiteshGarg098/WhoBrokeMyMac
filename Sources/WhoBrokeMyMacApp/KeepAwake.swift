@@ -34,6 +34,8 @@ final class KeepAwake {
     private(set) var job: Job?
     /// Why it turned itself off.
     private(set) var note: String?
+    /// Replaced in tests, which can't drain a real battery.
+    @ObservationIgnored var readBattery: () -> Int? = { KeepAwake.battery }
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored var onFinish: (String) -> Void = { _ in }
     @ObservationIgnored private var exit: DispatchSourceProcess?
@@ -43,7 +45,7 @@ final class KeepAwake {
     @ObservationIgnored private var asleepBefore = 0.0
 
     func start(hours: Double?, screen: Bool) {
-        if Self.isLow(Self.battery) { stop(note: "Your battery is too low for this. Plug in first."); return }
+        if Self.isLow(readBattery()) { stop(note: "Your battery is too low for this. Plug in first."); return }
         forget()
         hold(until: hours.map { Date(timeIntervalSinceNow: $0 * 3600) }, screen: screen)
     }
@@ -111,13 +113,13 @@ final class KeepAwake {
         isConfirmed = AwakeReader.lists(getpid(), named: Self.label)
         if let job, !ProcessControl.isRunning(job.key) { finish() }
         else if let until, until <= .now { stop(why: "The time was up.") }
-        else if Self.isLow(Self.battery) { stop(why: "Your battery reached \(Self.lowBattery)%.") }
+        else if Self.isLow(readBattery()) { stop(why: "Your battery reached \(Self.lowBattery)%.") }
     }
 
     static func isLow(_ percentOnBattery: Int?) -> Bool { percentOnBattery.map { $0 <= lowBattery } ?? false }
 
     /// Charge in percent while running on the battery. Nil when plugged in or without a battery.
-    private static var battery: Int? {
+    static var battery: Int? {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
         for s in list {
             guard let d = IOPSGetPowerSourceDescription(info, s)?.takeUnretainedValue() as? [String: Any], d[kIOPSTypeKey] as? String == kIOPSInternalBatteryType else { continue }

@@ -170,7 +170,9 @@ private var strict: CulpritEngine { var l = CulpritEngine.Limits(); l.cpu = 0.15
 }
 
 @Test func batteryDrainWaitsFiveMinutesAndNeedsABattery() {
-    var e = strict, f = strict
+    var e = strict, f = strict, off = strict
+    #expect(interruptions(&off, reading("a", energy: 6, battery: true), from: 0, to: 400).isEmpty && off.current == nil, "energy blames nobody by default")
+    e.limits.blamesEnergy = true; f.limits.blamesEnergy = true
     #expect(interruptions(&e, reading("a", energy: 6, battery: true), from: 0, to: 400) == [300])
     #expect(interruptions(&f, reading("a", energy: 6), from: 0, to: 400).isEmpty)
 }

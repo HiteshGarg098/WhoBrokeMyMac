@@ -43,6 +43,10 @@ private func owner(_ w: Neighbour.Window...) -> pid_t? { Neighbour.owner(of: w, 
     var there: Neighbour? = Neighbour(name: "Atoll", pid: 7)
     c.findNeighbour = { _, _ in there }
     c.isFullScreen = { _ in false }
+    // Nobody can answer on a locked screen, so it doesn't ask. The Mac running this test may be locked.
+    c.sight = Sight(isLocked: true); c.lookAround(); c.lookAround()
+    #expect(c.neighbour == nil && c.model.sharingWith == nil, "not while locked")
+    c.sight = Sight()
     c.lookAround()
     #expect(c.neighbour == nil && c.model.state == .asleep, "one glimpse isn't enough")
     c.lookAround()

@@ -9,6 +9,8 @@ import AppKit
 ///   --show ID DIR    look inside one running app and save pictures. A simulated phone is then shut down, so name only a test one
 ///   --demo DIR        save the README's pictures, using made-up readings, then quit
 ///   --quit-test DIR   quit and stop throwaway apps in a window hidden behind the desktop, saving pictures, so the Mac can stay in use
+///   --hold-job PID    keep the Mac awake until that job ends, as the Keep awake page would, with nothing on screen. scripts/awake-test.py uses it
+///   --proof-test      watch a real leaking app and a pretend battery, with nothing on screen. Use scripts/proof-test.sh
 ///   --share-test DIR  share the notch with another notch app that is already running, saving pictures
 ///   --self-test DIR   walk through every state, save a picture of each, then quit
 @MainActor

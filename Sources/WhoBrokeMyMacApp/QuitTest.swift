@@ -24,6 +24,8 @@ enum QuitTest {
 
     static func start(_ args: [String]) -> Bool {
         if let i = args.firstIndex(of: "--menu-test"), i + 1 < args.count { Task { await quitSelf(URL(fileURLWithPath: args[i + 1])) }; return true }
+        if let i = args.firstIndex(of: "--hold-job"), i + 1 < args.count, let pid = Int32(args[i + 1]) { Task { await ProofTest.hold(pid, listed: !args.contains("--unlisted")) }; return true }
+        if args.contains("--proof-test") { Task { exit(await ProofTest.run(fast: !args.contains("--real-time")) == 0 ? 0 : 1) }; return true }
         guard let i = args.firstIndex(of: "--quit-test"), i + 1 < args.count else { return false }
         let phone = args.firstIndex(of: "--phone").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
         Task { let failed = await run(URL(fileURLWithPath: args[i + 1]), phone: phone); fflush(stdout); exit(failed == 0 ? 0 : 1) }
@@ -62,9 +64,9 @@ enum QuitTest {
             try? await Task.sleep(for: .seconds(1.2))
         }
         await rightClick(); print("menu:", hand.titles); check("a right-click opens the menu", hand.titles.contains("Quit WhoBrokeMyMac")); check("dismissing it keeps the app open", true)
-        hand.choice = "Quit WhoBrokeMyMac"; print("choosing Quit"); fflush(stdout)
+        hand.choice = CommandLine.arguments.contains("--restart") ? "Restart WhoBrokeMyMac" : "Quit WhoBrokeMyMac"; print("choosing", hand.choice!); fflush(stdout)
         await rightClick()
-        check("choosing Quit closes the app", false)
+        check("choosing it closes the app", false)
     }
 
     /// `phone` is the identifier of a simulated phone made for this. It is shut down.

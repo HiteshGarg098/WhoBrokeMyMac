@@ -19,6 +19,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showSettings() { notch.showSettings() }
+
+    @objc func restart() {
+        // Stay open if the helper can't start, so a restart never turns into a quit.
+        do { try Relaunch.helper(waitingFor: getpid(), app: Bundle.main.bundlePath).run() } catch { NSSound.beep(); return }
+        NSApp.terminate(nil)
+    }
 }
 
 let app = NSApplication.shared

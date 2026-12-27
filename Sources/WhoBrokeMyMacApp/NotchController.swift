@@ -55,7 +55,7 @@ final class NotchController {
     private var outside: Any?
     /// Set after closing, so a pointer resting on the notch doesn't reopen it at once.
     private var ignoreHover = false
-    private var sight = Sight()
+    var sight = Sight()
     /// Stands in for the real pointer in tests.
     var pointerForTests: Bool?
     var log: (String) -> Void = { _ in }
@@ -84,6 +84,7 @@ final class NotchController {
         let menu = NSMenu()
         menu.addItem(withTitle: "Settings…", action: #selector(AppDelegate.showSettings), keyEquivalent: "")
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Restart WhoBrokeMyMac", action: #selector(AppDelegate.restart), keyEquivalent: "")
         menu.addItem(withTitle: "Quit WhoBrokeMyMac", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         panel.menu = menu
         panel.contentView = view

@@ -32,7 +32,7 @@ public enum Guide {
     public static let ownID = "app.whobrokemymac.notch"
 
     public static func introduce(_ d: LaunchDetails, app: AppIdentity, isMain: Bool) -> Introduction {
-        let name = toolName(d.path)
+        let name = commonName(d)
         if app.id == ownID {
             return Introduction(title: app.name, scene: .beat, says: "I'm WhoBrokeMyMac. I read usage and draw this panel.", busyWhen: "This panel is open")
         }
@@ -61,6 +61,7 @@ public enum Guide {
     /// A quick look at the name, before reading how it was launched.
     static func mayBeJob(_ path: String) -> Bool {
         let name = toolName(path)
+        if ["gnumake", "swift-package"].contains(name) { return true }
         return jobs.contains(name) || ["node", "bun", "deno"].contains(name) || tool(name)?.isJob == true
     }
 
@@ -88,6 +89,14 @@ public enum Guide {
     /// Some tools install as ".../claude/versions/2.1.348". Name those after the tool, not the version.
     static func toolName(_ path: String) -> String {
         path.split(separator: "/").last { $0 != "versions" && !$0.allSatisfy { $0.isNumber || $0 == "." } }.map(String.init) ?? "Unknown"
+    }
+
+    /// Apple's `make` is really a file called gnumake, and `swift build` is one called swift-package. Use the name people type.
+    static func commonName(_ d: LaunchDetails) -> String {
+        let name = toolName(d.path)
+        if name == "gnumake" { return "make" }
+        if name == "swift-package", let typed = d.arguments.first.map(toolName), typed.hasPrefix("swift-") { return typed }
+        return name
     }
 
     // MARK: Helpers inside apps
@@ -223,7 +232,7 @@ public enum Guide {
 
     private static let tools: [String: (String, Scene, String, String)] = [
         "swift-frontend": compiler, "clang": compiler, "rustc": compiler, "ld": compiler, "swiftc": compiler, "tsc": compiler,
-        "swift-build": compiler, "xcodebuild": compiler, "cargo": compiler, "make": compiler, "ninja": compiler, "go": compiler,
+        "swift-build": compiler, "swift-test": compiler, "xcodebuild": compiler, "cargo": compiler, "make": compiler, "ninja": compiler, "go": compiler,
         "SourceKitService": ("I check and complete your Swift code as you type.", .type, "Xcode is indexing a project", "code completion pauses until a new one starts."),
         "sourcekit-lsp": ("I check and complete your Swift code as you type.", .type, "A project is being indexed", "code completion stops until your editor restarts it."),
         "git": ("I keep track of versions of your files.", .store, "A large project is being checked, fetched or cloned", "that Git command ends early."),
