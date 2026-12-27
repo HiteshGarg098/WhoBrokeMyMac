@@ -20,11 +20,13 @@ final class Stage {
     private var places: [String: (x: Double, y: Double)] = [:]
     private var sparks: [Spark] = []
     private var burst: Date?
+    /// Set by a burst, so the columns that follow ease in from where they were.
+    private var settling = false
     private var met: (id: String, at: Double, way: Double)?
 
     /// Bursts a creature into dots once for each new event.
-    private func explode(_ e: AppModel.Burst?, in d: Dots) {
-        guard let e, burst != e.at else { return }
+    private func explode(_ e: AppModel.Burst?, in d: Dots, _ dt: Double?) {
+        guard let e, burst != e.at, dt != nil else { return }
         burst = e.at
         guard Date().timeIntervalSince(e.at) < 1.5 else { return }
         let p = places[e.id] ?? (Double(d.columns) / 2, Double(d.rows) / 2)
@@ -33,6 +35,21 @@ final class Stage {
             sparks.append(Spark(x: p.x + cos(a) * 4 * noise(i, 7), y: p.y + sin(a) * 4 * noise(i, 6), vx: cos(a) * v, vy: sin(a) * v - 9,
                                 life: 0.6 + noise(i, 5) * 0.8, full: 1, color: i % 4 == 0 ? Lamp.lit : Lamp.red))
         }
+    }
+
+    /// The large creature comes apart where it stands, each of its dots flying outwards.
+    private func shatter(_ e: AppModel.Burst, _ c: Creature, x: Int, top: Int, scale z: Int, _ dt: Double?) {
+        guard burst != e.at, dt != nil else { return }
+        burst = e.at; settling = true
+        let mx = 4.5 * Double(z), my = 3.5 * Double(z)
+        var i = 0
+        for y in 0..<7 { for x0 in 0..<9 where c.isLit(x0, y, step: false, blink: false) { for k in 0..<z * z {
+            i += 1
+            let px = Double(x0 * z + k % z), py = Double(y * z + k / z), dx = px - mx + 0.5, dy = py - my + 0.5
+            let a = atan2(dy, dx) + (noise(i, 4) - 0.5) * 0.7, v = 14 + 46 * noise(i, 3)
+            sparks.append(Spark(x: Double(x) + px, y: Double(top) + py, vx: cos(a) * v, vy: sin(a) * v - 12, life: 0.45 + noise(i, 5) * 0.7, full: 1,
+                                color: i % 5 == 0 ? Lamp.lit : Lamp.red))
+        } } }
     }
 
     private func advance(_ dt: Double?) { clock += dt ?? 0; if dt == nil { sparks = [] } }
@@ -57,7 +74,7 @@ final class Stage {
         advance(dt)
         met = nil
         d.fill(Lamp.off)
-        explode(burst, in: d)
+        explode(burst, in: d, dt)
         guard !actors.isEmpty else { heights = [:]; fly(&d, dt); return }
         let slot = Double(d.columns) / Double(actors.count), w = min(13, max(9, Int(slot) - 2))
         let ids = Set(actors.map(\.id))
@@ -65,7 +82,7 @@ final class Stage {
         for (i, a) in actors.enumerated() {
             let x0 = Int((Double(i) * slot + (slot - Double(w)) / 2).rounded())
             let goal = a.share.squareRoot() * Double(d.rows - 11)
-            let level = dt.map { dt in let old = heights[a.id] ?? 0; return old + (goal - old) * (1 - exp(-dt * 7)) } ?? goal
+            let level = dt == nil && settling ? heights[a.id] ?? 0 : dt.map { dt in let old = heights[a.id] ?? 0; return old + (goal - old) * (1 - exp(-dt * 7)) } ?? goal
             heights[a.id] = level
             let h = max(1, Int(level.rounded())), run = Int(clock * (a.isHot ? 9 : 2)), edgeColor = a.isHot ? Lamp.red : Lamp.lit
             for y in 0..<h { for x in 0..<w {
@@ -81,26 +98,35 @@ final class Stage {
                                     life: 0.8, full: 0.8, color: Lamp.red))
             }
         }
+        if dt != nil { settling = false }
         fly(&d, dt)
     }
 
     enum Eyes { case normal, wide, closed }
 
     /// One large creature standing on a picture of its job. `way` is the side it slides in from, or 0 to grow in place.
-    func meet(_ d: inout Dots, _ a: Actor, scene: Scene, scared: Bool, way: Double, eyes: Eyes = .normal, _ dt: Double?) {
+    /// `leaving` is when it was told to go, which makes it tremble harder and harder. With `burst` it has gone.
+    func meet(_ d: inout Dots, _ a: Actor, scene: Scene, scared: Bool, way: Double, eyes: Eyes = .normal, leaving: Date? = nil, burst gone: AppModel.Burst? = nil, _ dt: Double?) {
         if met?.id != a.id { met = (a.id, clock, met == nil ? 0 : way) }
         advance(dt)
         d.fill(Lamp.off)
         let z = 3, w = d.columns - 10, x0 = (d.columns - w) / 2, top = 7 * z + 5, h = d.rows - top - 1
         let grow = dt == nil ? 1 : min(1, (clock - met!.at) / 0.26), ease = (1 - grow) * (1 - grow)
-        let rise = met!.way == 0 ? Int((ease * Double(h)).rounded()) : 0, slide = Int((met!.way * ease * Double(d.columns)).rounded())
+        // Its job sinks away after it.
+        let after = gone.map { max(0, Date().timeIntervalSince($0.at) - 0.35) } ?? 0, sink = dt == nil ? 0 : Int((min(1, after / 0.6) * min(1, after / 0.6) * Double(h)).rounded())
+        let rise = met!.way == 0 ? Int((ease * Double(h)).rounded()) + sink : 0, slide = Int((met!.way * ease * Double(d.columns)).rounded())
         var box = d
         SceneArt(w: w, h: h, t: clock) { x, y, c in
             if x >= 0, y >= 0, x < w, y < h { box.set(x0 + x + slide, top + 1 + y + rise, scared ? 0xFF4A4A4A : c) }
         }.draw(scene)
         d = box
-        let mad = scared || a.isHot, p = pose(a, 0), shake = scared && dt != nil ? Int((sin(clock * 38)).rounded()) : 0
+        let mad = scared || a.isHot, p = pose(a, 0), fear = leaving.map { 1 + min(1.6, Date().timeIntervalSince($0) * 2) } ?? 1
+        let shake = scared && dt != nil ? Int((sin(clock * 38) * fear).rounded()) : 0
         let cx = (d.columns - 9 * z) / 2 + slide + shake
+        if let gone {
+            shatter(gone, Creature(a.id, angry: mad), x: (d.columns - 9 * z) / 2, top: top - 7 * z, scale: z, dt)
+            return fly(&d, dt)
+        }
         d.creature(Creature(a.id, angry: mad), x: cx, base: top + rise - (scared ? 0 : p.hop), color: mad ? Lamp.red : Lamp.lit, step: p.step, blink: eyes == .closed || (eyes == .normal && p.blink), scale: z)
         if scared { for i in 0..<4 {
             let u = (clock * 1.6 + Double(i) * 0.25).truncatingRemainder(dividingBy: 1), side = i % 2 == 1 ? 1.0 : -1.0

@@ -407,6 +407,27 @@ private func hour(_ gb: [Double?], name: String = "a") -> History {
 
 // MARK: Keep awake
 
+/// Claude runs a shell, which runs a compiler. When both end together, macOS hands their whole running time to Claude at once.
+@Test func timeAlreadyCountedForNestedJobsIsNotCountedAgain() {
+    let who: (ProcessCounters) -> (app: AppIdentity, path: String) = { _ in (AppIdentity(id: "claude", name: "Claude Code"), "/x/claude") }
+    let cores = UInt64(ProcessInfo.processInfo.processorCount), work = 60 * second
+    let s = Comparison.snapshot(
+        from: sample(at: second, [.init(pid: 1), .init(pid: 2, parent: 1), .init(pid: 3, parent: 2, cpuNanos: work)]),
+        to: sample(at: 2 * second, [.init(pid: 1, finishedChildrenNanos: work + second)], busy: 1, ticks: 1), identify: who)
+    #expect(abs(s.apps.first { $0.app.id == "claude" }!.usage.cpu - 1 / Double(cores)) < 0.001)
+}
+
+/// Time from programs that were never seen can also arrive in one lump. No app can use more than the whole Mac.
+@Test func finishedJobsNeverPushCPUPastTheWholeMac() {
+    let who: (ProcessCounters) -> (app: AppIdentity, path: String) = { ($0.pid == 1 ? AppIdentity(id: "a", name: "A") : AppIdentity(id: "b", name: "B"), "/x") }
+    let cores = UInt64(ProcessInfo.processInfo.processorCount)
+    let s = Comparison.snapshot(
+        from: sample(at: second, [.init(pid: 1), .init(pid: 2)]),
+        to: sample(at: 2 * second, [.init(pid: 1, finishedChildrenNanos: 900 * second), .init(pid: 2, cpuNanos: cores * second / 4)], busy: 1, ticks: 1), identify: who)
+    let cpu = Dictionary(uniqueKeysWithValues: s.apps.map { ($0.app.id, $0.usage.cpu) })
+    #expect(abs(cpu["b"]! - 0.25) < 0.001 && abs(cpu["a"]! - 0.75) < 0.001)
+}
+
 @Test func namesWhoIsKeepingTheMacAwake() {
     func a(_ type: String, _ name: String = "x", for pid: Int? = nil, level: Int = 255) -> [String: Any] {
         var d: [String: Any] = ["AssertType": type, "Process Name": name, "AssertLevel": level]
@@ -454,7 +475,7 @@ private func hour(_ gb: [Double?], name: String = "a") -> History {
 }
 @Test func tellsFullScreenFromAZoomedWindow() {
     let s = CGRect(x: 0, y: 0, width: 1470, height: 956), window = (layer: 0, frame: CGRect(x: 0, y: 33, width: 1470, height: 923))
-    #expect(!FullScreen.isOn(s, [(24, CGRect(x: 0, y: 0, width: 1470, height: 33)), window]))
+    #expect(!FullScreen.isOn(s, [(24, CGRect(x: 0, y: 0, width: 1470, height: 33)), window, (-2147483603, s)]))
     #expect(FullScreen.isOn(s, [window]) && !FullScreen.isOn(s, [(0, CGRect(x: 0, y: 33, width: 900, height: 700))]))
 }
 @MainActor @Test func settingsAreRemembered() {
@@ -462,10 +483,41 @@ private func hour(_ gb: [Double?], name: String = "a") -> History {
     d.removePersistentDomain(forName: "app.whobrokemymac.unit-test")
     let a = Settings(store: d)
     #expect(a.shortcut == .standard && !a.glowOnly && a.ignored.isEmpty)
-    a.ignored["x"] = "X"; a.glowOnly = true; a.screen = .builtIn; a.shortcut = Shortcut(key: 1, modifiers: 2, label: "⌘S")
+    a.ignored["x"] = "X"; a.glowOnly = true; a.screen = .builtIn; a.shortcut = Shortcut(key: 1, modifiers: 2, label: "⌘S"); a.opener = .shortcut
     let b = Settings(store: d)
-    #expect(b.ignored == ["x": "X"] && b.glowOnly && b.screen == .builtIn && b.shortcut == a.shortcut)
+    #expect(b.ignored == ["x": "X"] && b.glowOnly && b.screen == .builtIn && b.shortcut == a.shortcut && b.opener == .shortcut)
     d.removePersistentDomain(forName: "app.whobrokemymac.unit-test")
+}
+
+@MainActor @Test func opensOnlyTheWayThePersonChose() async throws {
+    let suite = "app.whobrokemymac.unit-test-opener", d = UserDefaults(suiteName: suite)!
+    d.removePersistentDomain(forName: suite); defer { d.removePersistentDomain(forName: suite) }
+    let s = Settings(store: d)
+    #expect(s.opener == .both && s.notchOpens && s.activeShortcut == .standard)
+    // Keys nobody uses, so the real app can stay open.
+    s.shortcut = Shortcut(key: 105, modifiers: 0x1A00, label: "test")
+    let c = NotchController(forceVirtual: false, settings: s)
+    c.panel.alphaValue = 0; c.panel.ignoresMouseEvents = true; c.model.pause(true); c.pointerForTests = true
+    defer { c.go(.asleep); c.panel.orderOut(nil); _ = HotKey.register(nil) }
+    /// Whether pointing at the notch makes it peek.
+    func peeks() async throws -> Bool {
+        c.hover(true)
+        // Up to 3 s for a busy machine. A "no" waits well past the 0.15 s delay.
+        for _ in 0..<(s.notchOpens ? 60 : 12) where c.model.state == .asleep { try await Task.sleep(for: .milliseconds(50)) }
+        defer { c.go(.asleep); c.hover(false) }
+        return c.model.state == .peek
+    }
+    #expect(HotKey.isOn && !s.shortcutIsTaken); #expect(try await peeks())
+    s.opener = .notch
+    #expect(!HotKey.isOn && !s.shortcutIsTaken && s.notchOpens); #expect(try await peeks())
+    s.opener = .shortcut
+    #expect(HotKey.isOn && !s.notchOpens); #expect(try await !peeks())
+    c.click(); #expect(c.model.state == .asleep)
+    // If another app holds the keys, the notch has to work or there would be no way in.
+    s.shortcutIsTaken = true
+    #expect(s.notchOpens); #expect(try await peeks())
+    s.shortcutIsTaken = false; s.opener = .both
+    #expect(HotKey.isOn && s.notchOpens)
 }
 
 // MARK: Notch position
@@ -573,4 +625,29 @@ func endlessBuildCommandsAreNotJobs(name: String, arguments: [String], ends: Boo
     s.glowOnly = false
     Settings.moveIn(from: old, to: store)
     #expect(!Settings(store: store).glowOnly)
+}
+
+// MARK: Coming back
+
+@Test func findsTheTestsUsingAPhone() {
+    let id = "813D6E80-9A84-46F0-B366-BEEA3CACF8A7"
+    func find(_ a: String..., phones: [String] = ["iPhone 18 Pro"]) -> PhoneTest? { PhoneTest.match(["xcodebuild"] + a, device: id, name: "iPhone 18 Pro", phones: phones) }
+    #expect(find("-project", "a/Stashly.xcodeproj", "-scheme", "S", "-destination", "id=\(id.lowercased())", "test-without-building")?.project == "Stashly")
+    #expect(find("test", "-scheme", "App", "-destination", "platform=iOS Simulator,name=iPhone 18 Pro,OS=27.3")?.project == "App")
+    #expect(find("-quiet", "test", "-destination", "id=\(id)") == PhoneTest(project: nil))
+    // Another phone, a build, a scheme called test, and two phones with one name.
+    #expect(find("test", "-destination", "id=1C6712A5-B319-42A0-B19E-EB7364F21C29") == nil && find("test", "-destination", "name=iPhone 18 Pro Max") == nil)
+    #expect(find("build", "-destination", "id=\(id)") == nil && find("-scheme", "test", "-destination", "id=\(id)") == nil)
+    #expect(find("test", "-destination", "name=iPhone 18 Pro", phones: ["iPhone 18 Pro", "iPhone 18 Pro"]) == nil)
+}
+@Test func onlyALaterLastingStartIsAReturn() {
+    let now = mach_absolute_time(), second = UInt64(1e9 * Double(timebase.denom) / Double(timebase.numer))
+    func new(_ ago: UInt64, since: UInt64) -> Bool { Program.isNew(ProcessKey(pid: 9, started: now - ago * second), since: now - since * second) }
+    #expect(new(5, since: 9) && !new(9, since: 5) && !new(1, since: 9))
+    #expect(Program(path: "/bin/x", arguments: ["x"], parent: 1).starter == nil)
+}
+private let timebase: mach_timebase_info_data_t = { var t = mach_timebase_info_data_t(); mach_timebase_info(&t); return t }()
+@MainActor @Test func saysWhatIsTestingThePhone() {
+    #expect(AppModel.sentence(PhoneTest(project: "Stashly"), on: "it") == "Xcode is running Stashly's tests on it.")
+    #expect(AppModel.sentence(PhoneTest(project: nil), on: "me") == "Xcode is running tests on me.")
 }

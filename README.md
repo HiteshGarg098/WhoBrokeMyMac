@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/icon.png" alt="The WhoBrokeMyMac icon: eight white dots and one bigger red dot with eyes" width="128">
+
 # WhoBrokeMyMac
 
 **Your Mac is slow. Find out who did it.**
@@ -34,6 +36,7 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 - Hover over the notch for the top culprit. Click for everything.
 - Drag back through the last hour to see what was slowing your Mac earlier.
 - A small pill stands in on screens without a notch.
+- Already have a notch app? It notices, and offers to move to a pill in the menu bar. The pill hides in full screen unless you choose otherwise.
 
 **Understand it**
 - Look inside an app to see its processes. Each one says what it does, when it gets busy and what you'd lose by stopping it.
@@ -46,7 +49,7 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 - It stays quiet over full-screen apps, and you can ignore any app.
 
 **Fix it**
-- Quit an app, stop one process or shut down a simulated iPhone, always after a warning.
+- Quit an app, stop one process or shut down a simulated iPhone, always after a warning. If it comes back within a minute, WhoBrokeMyMac says so, and says why when it can tell.
 - See roughly how much memory came back.
 
 **Keep your Mac awake**
@@ -91,7 +94,7 @@ scripts/build-app.sh
 open build/WhoBrokeMyMac.app
 ```
 
-Hover over the notch to peek. Click it, or press **Control-Option-W**, to open it. Right-click it for Settings and Quit.
+Hover over the notch to peek. Click it, or press **Control-Option-W**, to open it. Right-click it for Settings and Quit. If you use the menu bar pill, click it to open the app or right-click it for the same menu. In Settings you can choose the notch, the shortcut or both.
 
 <details>
 <summary>Keyboard shortcuts</summary>

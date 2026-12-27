@@ -5,6 +5,8 @@ final class NotchPanel: NSPanel {
     var acceptsKeys = false
     /// Returns true if it used the key.
     var onKey: (NSEvent) -> Bool = { _ in false }
+    /// Replaced in unit tests, where a real menu ends the test process.
+    var showMenu: (NSMenu, NSEvent, NSView) -> Void = { NSMenu.popUpContextMenu($0, with: $1, for: $2) }
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -18,7 +20,13 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     /// AppKit would otherwise push the window below the menu bar.
     override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }
-    override func sendEvent(_ e: NSEvent) { if e.type != .keyDown || !onKey(e) { super.sendEvent(e) } }
+    override func sendEvent(_ e: NSEvent) {
+        // SwiftUI keeps right-clicks to itself, so a menu set on its view never opens.
+        if e.type == .rightMouseDown || e.type == .leftMouseDown && e.modifierFlags.contains(.control), let menu, let contentView {
+            return showMenu(menu, e, contentView)
+        }
+        if e.type != .keyDown || !onKey(e) { super.sendEvent(e) }
+    }
 }
 
 private final class HoverView<Content: View>: NSHostingView<Content> {
@@ -48,21 +56,42 @@ final class NotchController {
     /// Set after closing, so a pointer resting on the notch doesn't reopen it at once.
     private var ignoreHover = false
     private var sight = Sight()
+    /// Stands in for the real pointer in tests.
+    var pointerForTests: Bool?
     var log: (String) -> Void = { _ in }
+    let spot = MenuBarSpot()
+    /// The second way in, when living in both.
+    let pill = NotchPanel()
+    /// Opened from the pill while the notch is home. The panel goes back to the notch once it has closed.
+    private(set) var isVisiting = false
+    private(set) var lastPill: (frame: CGRect, screen: CGRect)?
+    /// Replaced in tests.
+    var findNeighbour: (CGRect, CGRect) -> Neighbour? = { Neighbour.find(notch: $0, screen: $1) }
+    var isFullScreen: (CGRect) -> Bool = { FullScreen.isOn($0) }
+    /// The other notch app, once two looks in a row agree. It may show its window for only a moment.
+    private(set) var neighbour: Neighbour?
+    private var glimpse: Neighbour?
+    /// Asked at most once each time WhoBrokeMyMac runs.
+    private var hasAsked = false
 
     init(forceVirtual: Bool, settings: Settings) {
         self.forceVirtual = forceVirtual
         self.settings = settings
         model = AppModel(layout: settings.screen.screen.map { NotchLayout($0, forceVirtual: forceVirtual) } ?? .noScreen, settings: settings)
-        let view = HoverView(rootView: NotchView(model: model, open: { [weak self] in self?.go(.open) }, showSettings: { [weak self] in self?.showSettings() }))
+        let view = HoverView(rootView: NotchView(model: model, open: { [weak self] in self?.go(.open) }, click: { [weak self] in self?.click() }, showSettings: { [weak self] in self?.showSettings() }))
         view.sizingOptions = []
         view.onHover = { [weak self] in self?.hover($0) }
         let menu = NSMenu()
         menu.addItem(withTitle: "Settings…", action: #selector(AppDelegate.showSettings), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit WhoBrokeMyMac", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-        view.menu = menu
+        panel.menu = menu
         panel.contentView = view
+        let small = HoverView(rootView: PillView(model: model, click: { [weak self] in self?.clickPill() }))
+        small.sizingOptions = []
+        pill.menu = menu
+        spot.menu = menu
+        pill.contentView = small
         panel.onKey = { [weak self] e in
             guard let self, model.state == .open else { return false }
             return model.press(e.keyCode, shift: e.modifierFlags.contains(.shift), command: e.modifierFlags.contains(.command))
@@ -72,7 +101,10 @@ final class NotchController {
         settings.onChange = { [weak self] in self?.applySettings() }
         applySettings()
         model.onSurface = { [weak self] in self?.surface() }
-        model.onReading = { [weak self] in self?.followScreen() }
+        model.onReading = { [weak self] in self?.followScreen(); self?.lookAround() }
+        model.onShare = { [weak self] in self?.go(.asleep); self?.settings.sharing = $0 }
+        spot.onMove = { [weak self] in self?.followScreen() }
+        spot.onClick = { [weak self] in if let self { isAway ? toggle() : clickPill() } }
 
         let nc = NotificationCenter.default, ws = NSWorkspace.shared.notificationCenter
         nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -86,7 +118,7 @@ final class NotchController {
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, pid = app?.processIdentifier, id = app?.bundleIdentifier
             MainActor.assumeIsolated { if pid != getpid() { self?.movedOn(to: id) } }
         }
-        ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.movedOn(to: nil) } }
+        ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.movedOn(to: nil); self?.followScreen() } }
         // Nobody can see an alert on a locked screen, so don't spend one there.
         for (name, paused) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
@@ -109,24 +141,42 @@ final class NotchController {
         model.pause(sight.isBlocked)
     }
 
-    func showSettings() { go(.asleep); settingsWindow.show(settings) }
+    /// Settings and the panel never share the screen: the panel finishes closing first, and opening it closes Settings.
+    func showSettings() {
+        let isClosed = model.state == .asleep
+        go(.asleep)
+        opening?.cancel()
+        opening = Task { [weak self] in
+            if !isClosed { try? await Task.sleep(for: .milliseconds(420)) }
+            guard let self, !Task.isCancelled, model.state != .open else { return }
+            settingsWindow.show(settings)
+        }
+    }
+    private var opening: Task<Void, Never>?
 
-    private var registered: Shortcut?
+    private var registered: Shortcut??
     private func applySettings() {
-        if registered != settings.shortcut {
-            registered = settings.shortcut
-            settings.shortcutIsTaken = !HotKey.register(settings.shortcut)
+        let keys = settings.activeShortcut
+        if registered != .some(keys) {
+            registered = .some(keys)
+            settings.shortcutIsTaken = !HotKey.register(keys)
         }
         model.awake.setScreen(settings.awakeScreen)
-        followScreen()
+        share()
     }
 
+    private func paintSpot() { spot.paint(isAwake: model.awake.isOn, isStrained: model.isSustained) }
+
     private func applyAwake() {
+        paintSpot()
         model.layout.wing = model.awake.isOn ? NotchLayout.wingWidth : 0
         if model.state == .asleep { place() }
     }
 
-    func toggle() { go(model.state == .open ? .asleep : .open) }
+    /// The event being handled and where the pointer is, for the test log.
+    private var cause: String { "event \(NSApp.currentEvent.map { "\($0.type.rawValue) from window \($0.windowNumber)" } ?? "none"), pointer \(NSEvent.mouseLocation), panel \(panel.windowNumber)" }
+
+    func toggle() { log("toggled, \(cause)"); go(model.state == .open ? .asleep : .open) }
 
     /// Clicks elsewhere that closed the panel. The self-test uses this to tell a person at the Mac from a fault.
     private(set) var outsideClicks = 0
@@ -146,7 +196,12 @@ final class NotchController {
         shrink?.cancel()
         panel.setFrame(panel.frame.union(model.layout.frame(new)), display: true)
         model.enter(new)
+        if new != .asleep, !panel.isVisible { panel.orderFrontRegardless() }
+        // The shortcut opens it over a full-screen app even when the pill hides there.
+        behave(panel, model.layout, isOpen: new == .open)
         if new == .open {
+            opening?.cancel()
+            settingsWindow.close()
             panel.acceptsKeys = true
             panel.makeKeyAndOrderFront(nil)
             outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -167,31 +222,37 @@ final class NotchController {
             panel.setFrame(model.layout.frame(new), display: true)
             // Hand the keyboard back to the app in front.
             if old == .open { panel.orderOut(nil); panel.orderFrontRegardless() }
+            if new == .asleep { show(panel, !isHidden(model.layout)) }
             if !pointerInside { ignoreHover = false }
+            if new == .asleep, isVisiting { isVisiting = false; followScreen() }
         }
     }
 
     private func surface() {
         // The glow still turns red, so nothing is hidden.
-        guard model.state == .asleep, !settings.glowOnly, !FullScreen.isOn(model.layout.screen) else { return }
+        guard model.state == .asleep, !settings.glowOnly, !isFullScreen(model.layout.screen) else { return }
         go(.surfacing)
-        after(5) { $0.pointerInside ? $0.go(.peek) : $0.go(.asleep) }
+        after(5) { $0.pointerInside && $0.settings.notchOpens ? $0.go(.peek) : $0.go(.asleep) }
     }
+
+    /// A click on the closed notch or on the pill. The pill, an alert and a peek can always be clicked.
+    func click() { log("clicked, \(cause)"); if model.state != .asleep || model.layout.isAside || settings.notchOpens { go(.open) } }
 
     func hover(_ inside: Bool) {
         if inside {
-            if ignoreHover { return }
+            if ignoreHover || model.state == .asleep && (model.layout.isAside || !settings.notchOpens) { return }
             if model.state == .asleep { after(0.15) { if $0.pointerInside { $0.go(.peek) } } }
             else if model.state == .peek { pending?.cancel() }
         } else {
             ignoreHover = false
             if model.state == .asleep { pending?.cancel() }
+            if model.sharingWith != nil { return waitForAnswer() }
             if model.state == .peek { after(0.25) { if !$0.pointerInside { $0.go(.asleep) } } }
         }
     }
 
     /// The top row of the screen counts as inside, although it sits exactly on the frame's edge.
-    private var pointerInside: Bool { model.layout.frame(model.state).insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation) }
+    private var pointerInside: Bool { pointerForTests ?? model.layout.frame(model.state).insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation) }
 
     private func after(_ seconds: Double, _ body: @escaping (NotchController) -> Void) {
         pending?.cancel()
@@ -201,20 +262,95 @@ final class NotchController {
         }
     }
 
+    /// Looks for another app in the same notch.
+    func lookAround() {
+        guard model.state == .asleep, !sight.isBlocked, let s = settings.screen.screen else { return }
+        let seen = findNeighbour(NotchLayout(s, forceVirtual: forceVirtual).notch, s.frame), before = glimpse
+        glimpse = seen
+        // A notch app may hide for a full-screen film. That doesn't mean it has gone.
+        guard seen == before, seen != neighbour, !isFullScreen(s.frame) else { return }
+        neighbour = seen
+        log("sharing the notch with \(seen?.name ?? "nobody")")
+        share()
+    }
+
+    /// Living only in the menu bar, by choice or because another app has the notch.
+    private var isAway: Bool { settings.home == .menuBar || neighbour != nil && settings.sharing == .aside }
+
+    private func share() {
+        if isAway || settings.home == .both { spot.show() } else { spot.hide(); lastPill = nil }
+        followScreen()
+        guard let neighbour, settings.home != .menuBar, settings.sharing == .ask, !hasAsked, model.state == .asleep else { return }
+        hasAsked = true
+        model.sharingWith = neighbour.name
+        panel.orderFrontRegardless()
+        go(.peek)
+        waitForAnswer()
+    }
+
+    /// No answer leaves things as they are until the next launch.
+    private func waitForAnswer() { after(25) { $0.go(.asleep) } }
+
     /// Moves to the screen being used, but only while asleep.
     private func followScreen() {
         guard let s = settings.screen.screen else { return }
         var now = NotchLayout(s, forceVirtual: forceVirtual)
         now.wing = model.layout.wing
+        paintSpot()
+        let away = pillFrame(beside: now).map { now.moved(to: $0) }
+        if settings.home == .both, !isAway, let away {
+            behave(pill, away, isOpen: false)
+            if pill.frame != away.notch { pill.setFrame(away.notch, display: true) }
+            show(pill, !isHidden(away))
+        } else { pill.orderOut(nil) }
+        if isAway || isVisiting, let away { now = away }
+        if now == model.layout { behave(panel, now, isOpen: model.state == .open) }
+        defer { if model.state == .asleep { show(panel, !isHidden(model.layout)) } }
         guard now != model.layout, model.state == .asleep || !NSScreen.screens.contains(where: { $0.frame == model.layout.screen }) else { return }
         model.layout = now
         place()
     }
 
+    private func pillFrame(beside l: NotchLayout) -> CGRect? {
+        if let f = spot.frame(beside: l) { lastPill = (f, l.screen); return f }
+        // A hidden menu bar takes its items with it. The pill waits where it was.
+        guard spot.isShown, let lastPill, lastPill.screen == l.screen, spot.isBarHidden(on: l.screen) || isFullScreen(l.screen) else { return nil }
+        return lastPill.frame
+    }
+
+    // MARK: The pill, when living in both
+
+    /// Like any menu bar icon, the pill answers only to clicks. Pointing at it does nothing.
+    func clickPill() {
+        log("clicked the pill, \(cause)")
+        guard spot.isShown, model.state != .open else { return go(.asleep) }
+        // A peek at the notch closes first.
+        go(.asleep)
+        shrink?.cancel()
+        isVisiting = true
+        followScreen()
+        panel.orderFrontRegardless()
+        go(.open)
+    }
+
+    /// A drawn pill must not cover full-screen video. Beside a real notch the strip is already black there.
+    private func behave(_ p: NSPanel, _ l: NotchLayout, isOpen: Bool) {
+        let hides = hidesInFullScreen(l) && !isOpen
+        let now: NSWindow.CollectionBehavior = hides ? [.canJoinAllSpaces, .stationary, .ignoresCycle] : [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        if p.collectionBehavior != now { p.collectionBehavior = now }
+    }
+
+    private func hidesInFullScreen(_ l: NotchLayout) -> Bool { l.coversFullScreen || l.isAside && !settings.pillInFullScreen }
+    /// Whether the closed shape has no window of its own. A pill that hides in full screen is left to the menu bar item, so it goes the moment the menu bar does.
+    /// Elsewhere it has to be hidden by hand: macOS keeps showing the windows of an app without a Dock icon there, whatever their collection behaviour says.
+    private func isHidden(_ l: NotchLayout) -> Bool { hidesInFullScreen(l) && (l.isAside || isFullScreen(l.screen)) }
+    private func show(_ p: NSPanel, _ on: Bool) {
+        guard p.isVisible != on else { return }
+        if on { p.orderFrontRegardless() } else { p.orderOut(nil) }
+    }
+
     private func place() {
-        // A drawn pill must not cover full-screen video. The real notch is already black there.
-        panel.collectionBehavior = model.layout.isVirtual
-            ? [.canJoinAllSpaces, .stationary, .ignoresCycle] : [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        behave(panel, model.layout, isOpen: model.state == .open)
         panel.setFrame(model.layout.frame(model.state), display: true)
     }
 }
@@ -229,7 +365,7 @@ struct Sight {
 /// Films, games and presentations take the whole screen, and shouldn't be interrupted.
 enum FullScreen {
     @MainActor static func isOn(_ screen: CGRect) -> Bool {
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
         let windows = list.compactMap { w -> (Int, CGRect)? in
             guard let layer = w[kCGWindowLayer as String] as? Int, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return nil }
             return (layer, r)
@@ -239,9 +375,13 @@ enum FullScreen {
         return isOn(CGRect(x: screen.minX, y: top, width: screen.width, height: screen.height), windows)
     }
 
-    /// Full screen has no menu bar and one window reaching both sides and the bottom. A zoomed window keeps its menu bar.
+    /// The desktop's icons have a layer of their own, which is missing in full screen, even with two apps side by side. A zoomed window keeps it.
+    /// Some versions of macOS list the menu bar in full screen and some don't, so a missing one only adds to the evidence.
     static func isOn(_ screen: CGRect, _ windows: [(layer: Int, frame: CGRect)]) -> Bool {
+        // Chrome's page starts far down, because its toolbar is a window of its own.
+        let tall = windows.filter { $0.layer == 0 && $0.frame.maxY >= screen.maxY && $0.frame.height >= screen.height / 2 && $0.frame.minX >= screen.minX && $0.frame.maxX <= screen.maxX }
+        if !tall.isEmpty, !windows.contains(where: { $0.layer == Int(CGWindowLevelForKey(.desktopIconWindow)) && $0.frame.contains(CGPoint(x: screen.midX, y: screen.midY)) }) { return true }
         let bar = windows.contains { $0.layer == Int(CGWindowLevelForKey(.mainMenuWindow)) && $0.frame.minY == screen.minY && $0.frame.minX == screen.minX }
-        return !bar && windows.contains { $0.layer == 0 && $0.frame.width >= screen.width && $0.frame.maxY >= screen.maxY && $0.frame.minX == screen.minX && $0.frame.minY - screen.minY < 45 }
+        return !bar && tall.contains { $0.frame.width >= screen.width && $0.frame.minX == screen.minX && $0.frame.minY - screen.minY < 45 }
     }
 }

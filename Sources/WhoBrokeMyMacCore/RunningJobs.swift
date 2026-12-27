@@ -43,7 +43,7 @@ public struct RunningJob: Identifiable, Sendable, Equatable {
         return false
     }
 
-    private static func age(_ started: UInt64) -> Double {
+    static func age(_ started: UInt64) -> Double {
         var t = mach_timebase_info_data_t(); mach_timebase_info(&t)
         let now = mach_absolute_time()
         return now < started ? 0 : Double(now - started) * Double(t.numer) / Double(t.denom) / 1e9

@@ -17,12 +17,17 @@ extension AppModel {
         case .forceQuit(let a): return (a.name, "Unsaved work will be lost.")
         case nil: break
         }
+        if let c = closing, c.stage == .gone {
+            if case .process = c.target { return ("\(c.name) has stopped", drill.map { "\($0.name) is still running." } ?? "") }
+            return (c.isPhone ? "\(c.name) is off" : "\(c.name) is gone", gain.map(Self.sentence) ?? "")
+        }
         if let c = closing {
             if case .app(let a) = c.target, a.simulatedDevice != nil {
                 return switch c.stage {
                 case .waiting: ("Shutting down \(c.name)", "This can take a few seconds.")
                 case .stuck: ("\(c.name) hasn't shut down", "Try again, or shut it down from Xcode.")
                 case .refused: ("Couldn't shut down \(c.name)", "Apple's simulator tool didn't allow it.")
+                case .gone: ("", "")
                 }
             }
             if case .app = c.target {
@@ -30,16 +35,19 @@ extension AppModel {
                 case .waiting: ("Asking \(c.name) to close", "It can still ask you to save your work.")
                 case .stuck: ("\(c.name) hasn't closed", "It may be waiting for you to save your work.")
                 case .refused: ("\(c.name) wouldn't close", "macOS didn't pass on the request.")
+                case .gone: ("", "")
                 }
             }
             return switch c.stage {
             case .waiting: ("Stopping \(c.name)", "This usually takes a moment.")
             case .stuck: ("\(c.name) hasn't stopped", "It is ignoring the request.")
             case .refused: ("Couldn't stop \(c.name)", "macOS didn't allow it.")
+            case .gone: ("", "")
             }
         }
         if let m = meeting { return (m.intro.title, "Part of \(drill?.name ?? "an app"), \(resource.format(m.value)) \(resource.title)") }
         if let drill {
+            if let c = comeback, c.home == drill { return (drill.name, "\(c.name) came back. \(c.cause)") }
             let n = (snapshot?.apps.first { $0.app == drill }?.processes.count ?? 0) + (drill == .macOS ? snapshot?.hiddenProcessCount ?? 0 : 0)
             return (drill.name, (n == 1 ? "1 process" : "\(n) processes") + (drill.simulatedDevice != nil && !phonesHaveWindows ? ", with no window open" : claudeCount) + (isIgnored(drill) ? ". Alerts are off" : "") + (growing.map { $0.app == drill ? ". " + Self.sentence($0) : "" } ?? ""))
         }
@@ -48,9 +56,25 @@ extension AppModel {
             guard let c = past.culprit else { return ("All was calm", "\(back) min ago") }
             return (Self.headline(c).replacingOccurrences(of: " is ", with: " was ").replacingOccurrences(of: " are ", with: " were "), "\(back) min ago")
         }
+        if let c = comeback { return ("\(c.name) came back", c.cause) }
         if let gain { return ("\(gain.app.name) is gone", Self.sentence(gain)) }
         if isRestPage { return ("Other apps", restRows.count == 1 ? "1 smaller app" : "\(restRows.count) smaller apps") }
         return (headline, detail)
+    }
+
+    /// What the creature says once the question has been answered. Nothing when it has gone.
+    var closingSays: String? {
+        guard let c = closing else { return nil }
+        return switch (c.stage, c.isPhone, c.isApp) {
+        case (.waiting, true, _): "I'm shutting down."
+        case (.waiting, _, true): "I'm closing. If I have unsaved work, I may ask you about it."
+        case (.waiting, _, false): "I'm stopping."
+        case (.stuck, true, _): "I'm still on. That was a long time to wait."
+        case (.stuck, _, true): "I'm still here. I may be waiting for an answer from you."
+        case (.stuck, _, false): "I'm still here. I didn't listen."
+        case (.refused, _, _): "I'm still here. The request never reached me."
+        case (.gone, _, _): nil
+        }
     }
 
     /// How many of the sessions in this app are working.

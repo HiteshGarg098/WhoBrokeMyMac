@@ -1,10 +1,12 @@
 #!/bin/sh
 # Opens the real window, walks through every state and saves pictures: scripts/self-test.sh FOLDER [--virtual-notch]
+# With --quit-test after FOLDER it checks only quitting, behind the desktop, so you can carry on using the Mac.
 # Needs scripts/build-app.sh --testing first. Quitting is tried only on three throwaway apps built here, never on yours.
 set -e
+TEST=--self-test; [ "$2" != --quit-test ] || TEST=--quit-test
 OUT=$(mkdir -p "$1" && cd "$1" && pwd); shift
 cd "$(dirname "$0")/.."
-for NAME in Polite Stubborn Unsaved; do
+for NAME in Polite Stubborn Unsaved Phoenix; do
   A="$OUT/$NAME.app/Contents"; mkdir -p "$A/MacOS"
   cat > "$OUT/$NAME.swift" <<S
 import AppKit
@@ -14,6 +16,8 @@ final class D: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         child.executableURL = URL(fileURLWithPath: "/bin/zsh")
         child.arguments = ["-c", "$NAME" == "Polite" ? "while kill -0 \$PPID; do :; done" : "trap '' TERM HUP; while kill -0 \$PPID; do sleep 0.2; done"]
+        // Starts its helper again whenever it stops, as many apps do.
+        if "$NAME" == "Phoenix" { child.executableURL = URL(fileURLWithPath: "/bin/sleep"); child.arguments = ["987"]; child.terminationHandler = { _ in Thread.sleep(forTimeInterval: 1); let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sleep"); p.arguments = ["987"]; try? p.run() } }
         try? child.run()
         // Something to give back when it quits.
         if "$NAME" == "Polite" { ballast = [UInt8](repeating: 0, count: 400 << 20); for i in stride(from: 0, to: ballast.count, by: 16) { ballast[i] = UInt8.random(in: 1...255) } }
@@ -42,7 +46,8 @@ done
 sleep 200 & JOB=$!
 trap 'kill $JOB 2>/dev/null || true' EXIT
 CODE=0
-build/testing/WhoBrokeMyMac.app/Contents/MacOS/WhoBrokeMyMac --self-test "$OUT" "$@" || CODE=$?
+build/testing/WhoBrokeMyMac.app/Contents/MacOS/WhoBrokeMyMac $TEST "$OUT" "$@" || CODE=$?
 # An interrupted run can leave the throwaway apps open. Their helpers end with them.
-pkill -9 -f "$OUT/(Polite|Stubborn|Unsaved).app/Contents/MacOS/" || true
+pkill -9 -f "$OUT/(Polite|Stubborn|Unsaved|Phoenix).app/Contents/MacOS/" || true
+pkill -f '^/bin/sleep 987$' || true
 exit $CODE

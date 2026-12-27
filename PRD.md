@@ -259,7 +259,7 @@ No network requests, no analytics, and no usage data written to disk. Only setti
 
 ## 8. Settings
 
-Kept to one small window: launch at login, keyboard shortcut, alert sensitivity (sustained / glow only), ignored apps, and which screen to use.
+Kept to one small window in the middle of the screen, which never shares it with the panel: launch at login, keyboard shortcut, alert sensitivity (sustained / glow only), ignored apps, and which screen to use.
 
 Keep awake has one setting: keep the screen on too. It is off by default.
 
@@ -298,7 +298,7 @@ M0 comes first because the look is the main bet, and it is cheapest to change be
 | Beautiful but hard to read | The verdict sentence always leads; test with a first-time user in M0 |
 | WhoBrokeMyMac drains the battery | Performance budget checked at every milestone |
 | macOS update breaks GPU or network data | Separate adapters and honest "Unavailable" states |
-| Conflict with other notch apps | Detect overlap where possible; allow moving to another screen |
+| Conflict with other notch apps | Notice another app's window over the notch, ask once, and offer to move to a pill in the menu bar until that app quits. The pill behaves like other menu bar icons: click to open, right-click for the menu, hidden in full screen unless Settings says otherwise |
 | Alerts become annoying | Conservative thresholds, quiet periods and per-app ignore |
 
 ## 13. Confirmed defaults

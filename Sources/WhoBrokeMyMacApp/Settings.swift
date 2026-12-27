@@ -40,6 +40,19 @@ enum ScreenChoice: String, CaseIterable {
     }
 }
 
+/// What opens the panel.
+enum Opener: String, CaseIterable {
+    case both, notch, shortcut
+    var title: String { switch self { case .both: "Notch and keyboard shortcut"; case .notch: "Notch only"; case .shortcut: "Keyboard shortcut only" } }
+    var detail: String {
+        switch self {
+        case .both: "Point at the notch to peek and click it to open, or use the shortcut."
+        case .notch: "Point at the notch to peek, and click it to open."
+        case .shortcut: "The notch ignores pointing and clicking. Alerts still appear, and you can click one to open it. Right-click the notch for Settings."
+        }
+    }
+}
+
 /// The only thing WhoBrokeMyMac saves.
 @MainActor @Observable
 final class Settings {
@@ -57,6 +70,15 @@ final class Settings {
     var shortcut: Shortcut { didSet { store.set(try? JSONEncoder().encode(shortcut), forKey: "shortcut"); onChange() } }
     /// Another app already holds the shortcut.
     var shortcutIsTaken = false
+    var home: Home { didSet { store.set(home.rawValue, forKey: "home"); onChange() } }
+    /// Keeps the pill beside a real notch when an app fills the screen and the menu bar is hidden.
+    var pillInFullScreen: Bool { didSet { store.set(pillInFullScreen, forKey: "pillInFullScreen"); onChange() } }
+    var sharing: Sharing { didSet { store.set(sharing.rawValue, forKey: "sharing"); onChange() } }
+    var opener: Opener { didSet { store.set(opener.rawValue, forKey: "opener"); onChange() } }
+    /// Whether pointing at the notch or clicking it does anything. It always does if the shortcut can't work, so there is a way in.
+    var notchOpens: Bool { opener != .shortcut || shortcutIsTaken }
+    /// Nil when the keys should be left to other apps.
+    var activeShortcut: Shortcut? { opener == .notch ? nil : shortcut }
 
     /// The app was called Loadlings until 27 December 2026. Brings its settings along, once.
     static func moveIn(from old: String = "app.loadlings.notch", to store: UserDefaults) {
@@ -73,6 +95,11 @@ final class Settings {
         tellsAboutClaude = store.object(forKey: "tellsAboutClaude") as? Bool ?? true
         awakeScreen = store.bool(forKey: "awakeScreen")
         screen = store.string(forKey: "screen").flatMap(ScreenChoice.init) ?? .active
+        // "inMenuBar" was used for a few hours on 27 December 2026.
+        home = store.string(forKey: "home").flatMap(Home.init) ?? (store.bool(forKey: "inMenuBar") ? .menuBar : .notch)
+        pillInFullScreen = store.object(forKey: "pillInFullScreen") as? Bool ?? false
+        sharing = store.string(forKey: "sharing").flatMap(Sharing.init) ?? .ask
+        opener = store.string(forKey: "opener").flatMap(Opener.init) ?? .both
         shortcut = store.data(forKey: "shortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? .standard
     }
 }
@@ -86,20 +113,32 @@ enum LaunchAtLogin {
 
 @MainActor
 final class SettingsWindow {
-    private var window: NSWindow?
+    private(set) var window: NSWindow?
 
+    /// In the middle of the screen being used, every time.
     func show(_ settings: Settings) {
+        let w = window ?? NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         if window == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(settings: settings)))
+            let view = NSHostingView(rootView: SettingsView(settings: settings))
+            view.sizingOptions = []
+            w.contentView = view
             w.title = "WhoBrokeMyMac Settings"
-            w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
-            w.center()
             window = w
         }
+        if let s = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main {
+            w.setFrame(Self.frame(on: s.visibleFrame, below: NotchLayout(s, forceVirtual: false).frame(.peek).minY), display: true)
+        }
         NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+        w.makeKeyAndOrderFront(nil)
     }
+
+    /// Short enough to stay clear of a peek or an alert, whose lower edge is `below`. The rest scrolls.
+    static func frame(on visible: CGRect, below: CGFloat) -> CGRect {
+        let h = min(640, max(360, 2 * (below - 8 - visible.midY)), visible.height), w: CGFloat = 460
+        return CGRect(x: visible.midX - w / 2, y: visible.midY - h / 2, width: w, height: h).integral
+    }
+
     var contentView: NSView? { window?.contentView }
     func close() { window?.close() }
 }
@@ -121,10 +160,29 @@ struct SettingsView: View {
                     }
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
-                LabeledContent("Shortcut") { Recorder(settings: settings) }
-                if settings.shortcutIsTaken { Text("Another app already uses \(settings.shortcut.label). Choose a different one.").foregroundStyle(.red) }
                 Picker("Show on", selection: $settings.screen) { ForEach(ScreenChoice.allCases, id: \.self) { Text($0.title) } }
+                Picker("Live in", selection: $settings.home) { ForEach(Home.allCases, id: \.self) { Text($0.title) } }
+                switch settings.home {
+                case .notch: EmptyView()
+                case .menuBar: Text("Click the pill to open WhoBrokeMyMac, and right-click it for Settings and Quit. If the menu bar is full, it stays in the notch.").foregroundStyle(.secondary)
+                case .both: Text("Click the pill to open WhoBrokeMyMac, and right-click it for Settings and Quit. Alerts and the shortcut use the notch.").foregroundStyle(.secondary)
+                }
+                if settings.home != .menuBar {
+                    Picker("If another app uses the notch", selection: $settings.sharing) { ForEach(Sharing.allCases, id: \.self) { Text($0.title) } }
+                    if settings.sharing == .aside { Text("Goes back to the notch when that app quits. If the menu bar is full, it stays in the notch.").foregroundStyle(.secondary) }
+                }
+                if settings.home != .notch || settings.sharing == .aside {
+                    Toggle("Show the pill over full-screen apps", isOn: $settings.pillInFullScreen)
+                    if !settings.pillInFullScreen { Text("In full screen it hides with the menu bar, like other menu bar icons.").foregroundStyle(.secondary) }
+                }
             }
+            Section {
+                Picker("Open with", selection: $settings.opener) { ForEach(Opener.allCases, id: \.self) { Text($0.title) } }
+                if settings.opener != .notch { LabeledContent("Shortcut") { Recorder(settings: settings) } }
+                if settings.shortcutIsTaken {
+                    Text("Another app already uses \(settings.shortcut.label). Choose a different one." + (settings.opener == .shortcut ? " Until then, the notch still opens WhoBrokeMyMac." : "")).foregroundStyle(.red)
+                }
+            } header: { Text("Opening") } footer: { Text(settings.opener.detail + (settings.opener == .shortcut && settings.home != .notch ? " Clicking the pill always works." : "")).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             Section {
                 Picker("When an app strains your Mac", selection: $settings.glowOnly) {
                     Text("Name it").tag(false)
@@ -142,9 +200,9 @@ struct SettingsView: View {
             Section {
                 Toggle("Keep the screen on too", isOn: $settings.awakeScreen)
             } header: { Text("Keep awake") }
+            Section { Button("Quit WhoBrokeMyMac") { NSApp.terminate(nil) } }
         }
         .formStyle(.grouped)
-        .frame(width: 440).fixedSize()
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login = LaunchAtLogin.status }
     }
 

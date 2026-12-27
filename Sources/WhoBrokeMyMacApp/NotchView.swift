@@ -4,9 +4,12 @@ import SwiftUI
 /// The black body. It flares into the screen edge beside a real notch, and is a plain pill elsewhere.
 struct NotchShape: Shape {
     var flare: CGFloat, corner: CGFloat
+    /// Square at the top, where it meets the screen edge without flaring.
+    var flat = false
     var animatableData: CGFloat { get { corner } set { corner = newValue } }
 
     func path(in r: CGRect) -> Path {
+        if flare == 0 && flat { return UnevenRoundedRectangle(bottomLeadingRadius: corner, bottomTrailingRadius: corner, style: .continuous).path(in: r) }
         if flare == 0 { return Path(roundedRect: r, cornerRadius: min(corner, r.height / 2), style: .continuous) }
         let l = r.minX + flare, rt = r.maxX - flare, c = min(corner, (r.height - flare) / 2 + 4)
         var p = Path()
@@ -23,23 +26,58 @@ struct NotchShape: Shape {
     }
 }
 
+struct PillArt: View {
+    let isAwake: Bool
+    var body: some View {
+        HStack(spacing: 5) {
+            DotArt(rows: DotArt.watcher, pitch: 2, color: Palette.lit)
+            if isAwake { DotArt(rows: DotArt.cup, pitch: 2, color: Palette.lit) }
+        }
+    }
+}
+
+/// The pill beside a working notch, when WhoBrokeMyMac lives in both. The panel covers it while open from here.
+struct PillView: View {
+    let model: AppModel
+    let click: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        ZStack {
+            Capsule().fill(.black)
+            Glow(strained: model.isSustained, still: still).frame(height: 7).frame(maxHeight: .infinity, alignment: .bottom)
+            PillArt(isAwake: model.awake.isOn)
+        }
+        .clipShape(Capsule()).contentShape(Rectangle())
+        .onTapGesture(perform: click)
+        .accessibilityElement(children: .ignore).accessibilityLabel("WhoBrokeMyMac. \(model.headline)").accessibilityAddTraits(.isButton).accessibilityAction(.default, click)
+        .ignoresSafeArea()
+        .environment(\.colorScheme, .dark)
+    }
+}
+
 struct NotchView: View {
     let model: AppModel
+    /// `open` is for VoiceOver, which can always open it. A click may be turned off in Settings.
     let open: () -> Void
+    let click: () -> Void
     let showSettings: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let l = model.layout, state = model.state, size = l.size(state), side = l.isVirtual ? 0 : NotchLayout.flare
+        let shape = NotchShape(flare: side, corner: l.corner(state), flat: l.isAside && state != .asleep)
         ZStack(alignment: .top) {
-            NotchShape(flare: side, corner: l.corner(state)).fill(.black)
+            shape.fill(.black)
             Group {
                 switch state {
                 case .asleep:
                     ZStack {
                         Glow(strained: model.isSustained, still: still).frame(height: 7).frame(maxHeight: .infinity, alignment: .bottom)
                         // Still pictures, so this costs nothing while asleep.
-                        if model.awake.isOn {
+                        if l.isAside {
+                            PillArt(isAwake: model.awake.isOn)
+                        } else if model.awake.isOn {
                             HStack {
                                 DotArt(rows: DotArt.watcher, pitch: 2, color: Palette.lit)
                                 Spacer()
@@ -56,14 +94,14 @@ struct NotchView: View {
             .transition(.opacity.animation(.easeOut(duration: 0.18)))
         }
         .frame(width: size.width + side * 2, height: size.height)
-        .clipShape(NotchShape(flare: side, corner: l.corner(state)))
+        .clipShape(shape)
         .contentShape(Rectangle())
-        .onTapGesture { if state != .open { open() } }
-        .accessibilityElement(children: state == .open ? .contain : .ignore)
+        .onTapGesture { if state != .open { click() } }
+        .accessibilityElement(children: state == .open || model.sharingWith != nil ? .contain : .ignore)
         .accessibilityLabel(state == .open ? "WhoBrokeMyMac" : "WhoBrokeMyMac. \(model.headline). \(model.detail)" + (model.awake.isOn ? " Keeping your Mac awake \(model.awakeUntil)." : ""))
         .accessibilityAddTraits(state == .open ? [] : .isButton)
         .accessibilityAction { if state != .open { open() } }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: l.isAside ? .topTrailing : .top)
         .ignoresSafeArea()
         .animation(still ? nil : .spring(duration: 0.36, bounce: 0.12), value: state)
         .environment(\.colorScheme, .dark)
@@ -127,16 +165,18 @@ struct MiniView: View {
     @State private var stage = Stage()
 
     var body: some View {
-        let hot = model.culprit != nil && model.notice == nil
+        let other = model.sharingWith, hot = model.culprit != nil && model.notice == nil && other == nil
         HStack(alignment: .top, spacing: 16) {
             DotDisplay(rate: still ? 0 : 20) { d, dt in
-                stage.mini(&d, Actor(id: model.notice?.actor ?? model.culprit?.app.id ?? model.growing?.app.id ?? "whobrokemymac", share: 1, isHot: hot, activity: 0.1), dt)
+                stage.mini(&d, Actor(id: other != nil ? "whobrokemymac" : model.notice?.actor ?? model.culprit?.app.id ?? model.growing?.app.id ?? "whobrokemymac", share: 1, isHot: hot, activity: 0.1), dt)
             }
             .frame(width: 60, height: 50)
             VStack(alignment: .leading, spacing: 3) {
-                Text(model.notice?.title ?? model.culprit?.app.name ?? model.headline).font(.dots(24)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.white)
-                Text(model.notice?.detail ?? model.detail).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1)
-                if model.state == .peek {
+                Text(other.map { "\($0) is here too" } ?? model.notice?.title ?? model.culprit?.app.name ?? model.headline).font(.dots(24)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.white)
+                Text(other != nil ? "You have two apps in one notch. Shall I move?" : model.notice?.detail ?? model.detail).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                if other != nil {
+                    HStack(spacing: 8) { choice("Move to the menu bar", .aside); choice("Stay here", .stay) }.padding(.top, 4)
+                } else if model.state == .peek {
                     Text(model.overall).font(.system(size: 12)).foregroundStyle(Palette.soft).padding(.top, 3)
                 }
             }
@@ -144,5 +184,13 @@ struct MiniView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 22).padding(.top, 12)
+    }
+
+    private func choice(_ title: String, _ s: Sharing) -> some View {
+        Button { model.onShare(s) } label: {
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 4)
+                .background(Capsule().fill(.white.opacity(0.18))).contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }

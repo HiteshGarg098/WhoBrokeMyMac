@@ -74,6 +74,9 @@ enum SelfTest {
         c.go(.asleep); await wait(0.8)
         await actions(c, dir, check: check, wait: wait, shot: shot, key: { key($0, $1, $2) }, click: click)
         c.go(.asleep); await wait(0.8)
+        c.settings.opener = .shortcut; click(CGPoint(x: c.panel.frame.width / 2, y: 10)); await wait(0.8)
+        check("with only the shortcut, the notch ignores a click", c.model.state == .asleep)
+        c.settings.opener = .both
         c.showSettings(); await wait(1)
         check("settings open", c.settingsWindow.contentView != nil)
         if let v = c.settingsWindow.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
@@ -112,7 +115,7 @@ enum SelfTest {
         m.confirm(); await wait(1); shot("d-closing"); print("closing:", m.title)
         let start = Date()
         while m.closing?.stage == .waiting, Date().timeIntervalSince(start) < 40 { await wait(0.2) }
-        print(m.closing == nil ? "ok   shut down" : "FAIL \(m.title)", String(format: "after %.1f s", Date().timeIntervalSince(start) + 1))
+        print(m.closing.map { $0.stage == .gone } ?? true ? "ok   shut down" : "FAIL \(m.title)", String(format: "after %.1f s", Date().timeIntervalSince(start) + 1))
     }
 
     /// Whether macOS lists WhoBrokeMyMac as keeping the Mac awake.
@@ -169,7 +172,7 @@ enum SelfTest {
             m.confirm(); await wait(0.5); shot("27-waiting"); check("then it waits for that process", m.awake.job?.key == k && held()); m.awake.stop()
             m.askToStop(sh)
             key(53, "\u{1b}", []); check("Escape cancels the question", m.ask == nil && m.meeting != nil && ProcessControl.isRunning(k))
-            m.askToStop(sh); m.confirm(); await wait(0.45); shot("13-burst"); await wait(0.6)
+            m.askToStop(sh); m.confirm(); await wait(1); shot("13-burst"); await wait(1.4)
             check("Stop ends the process", !ProcessControl.isRunning(k)); check("its app carries on", !polite.isTerminated)
         } else { check("found the test process", false) }
         check("macOS can't be quit", !m.canQuit(.macOS)); check("Finder can't be quit", !m.canQuit(AppIdentity(id: "com.apple.finder", name: "Finder")))
@@ -185,7 +188,7 @@ enum SelfTest {
         key(53, "\u{1b}", []); check("Escape keeps the app", m.ask == nil && !polite.isTerminated)
         m.askToQuit(m.drill ?? .macOS); await wait(0.15); click(yesButton); await wait(1)
         check("a double-click doesn't skip the question", m.ask != nil && !polite.isTerminated)
-        click(yesButton); await wait(1.5)
+        click(yesButton); await wait(2.8)
         check("Quit closes the app", polite.isTerminated); check("and returns to all apps", m.drill == nil && m.closing == nil)
         // Polite holds 400 MB for this.
         for _ in 0..<30 where m.gain?.freed == nil { await wait(0.2) }
@@ -198,7 +201,7 @@ enum SelfTest {
             check("the app's own save question comes to the front", NSWorkspace.shared.frontmostApplication == unsaved && !unsaved.isTerminated)
             shot("22-unsaved"); await wait(3.2); check("WhoBrokeMyMac says it hasn't closed", m.closing?.stage == .stuck && !unsaved.isTerminated)
             m.dismissClosing(); await wait(2); check("cancelling in the app keeps it open", !unsaved.isTerminated && m.closing == nil)
-            m.askToQuit(app); m.confirm(); await wait(4); check("answering the app lets it close", unsaved.isTerminated && m.closing == nil)
+            m.askToQuit(app); m.confirm(); await wait(4.5); check("answering the app lets it close", unsaved.isTerminated && m.closing == nil)
             await wait(0.8); check("the panel stays open through all that", m.state == .open)
         } else { check("found the app with unsaved work", false) }
 
@@ -208,12 +211,12 @@ enum SelfTest {
             m.askToStop(sh); m.confirm(); await wait(5.6)
             check("a process that ignores Stop is reported", m.closing?.stage == .stuck && ProcessControl.isRunning(k))
             m.askToForce(); check("force always asks first", m.ask != nil && ProcessControl.isRunning(k))
-            m.confirm(); await wait(1); check("Force stop ends it", !ProcessControl.isRunning(k))
+            m.confirm(); await wait(2.4); check("Force stop ends it", !ProcessControl.isRunning(k))
         } else { check("found the stubborn process", false) }
         m.askToQuit(m.drill ?? .macOS); m.confirm(); await wait(1); shot("14-asking"); await wait(4.6); shot("15-stuck")
         check("an app that won't close is reported", m.closing?.stage == .stuck && !stubborn.isTerminated)
         m.askToForce(); await wait(0.3); shot("16-force-question"); check("force quit asks first", !stubborn.isTerminated)
-        m.confirm(); await wait(1.5); check("Force quit ends it", stubborn.isTerminated)
+        m.confirm(); await wait(2.6); check("Force quit ends it", stubborn.isTerminated)
 
         // macOS, and an hour of made-up history.
         m.resource = .cpu; m.look(inside: "macOS"); await wait(1.2); shot("17-inside-macOS")

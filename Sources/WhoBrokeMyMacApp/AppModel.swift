@@ -59,8 +59,11 @@ final class AppModel {
     }
     struct Closing: Equatable {
         enum Target: Equatable { case app(AppIdentity), process(ProcessRow) }
-        enum Stage { case waiting, stuck, refused }
+        /// `gone` lasts only as long as the burst.
+        enum Stage { case waiting, stuck, refused, gone }
         var target: Target
+        /// The creature that was asked, which stays on show until it has really gone.
+        var actor: String, scene: Scene
         var stage = Stage.waiting
         var began = Date()
         var isPhone: Bool { if case .app(let a) = target { a.simulatedDevice != nil } else { false } }
@@ -73,6 +76,9 @@ final class AppModel {
     /// What came back when an app closed. `freed` is measured a few seconds later.
     struct Gain: Equatable { var app: AppIdentity, used: Double, before: Double, at: Double, freed: Double? = nil }
     struct Burst: Equatable { var id: String, at: Date }
+    /// Something that was quit, watched for a minute in case it returns. `moment` is in the units processes are dated in.
+    struct Departure { var target: Closing.Target, home: AppIdentity?, moment: UInt64, at: Double, program: Program? }
+    struct Return: Equatable { var name: String, cause: String, home: AppIdentity?, at: Double }
 
     private(set) var state = NotchState.asleep
     var snapshot: Snapshot?
@@ -85,6 +91,9 @@ final class AppModel {
     let settings: Settings
     let awake = KeepAwake()
     private(set) var notice: Notice?
+    /// The other notch app, while asking whether to share the notch with it.
+    var sharingWith: String?
+    @ObservationIgnored var onShare: (Sharing) -> Void = { _ in }
     /// What could be waited for, for the Keep awake page.
     var jobs: [RunningJob] = []
     /// The Keep awake page is on show.
@@ -115,6 +124,11 @@ final class AppModel {
     @ObservationIgnored var asked = Date.distantPast
     var closing: Closing?
     var burst: Burst?
+    @ObservationIgnored var departure: Departure?
+    /// What has just come back after being quit.
+    var comeback: Return?
+    /// The tests running on the phone that is about to be shut down.
+    var phoneTest: PhoneTest?
     /// Minutes ago. Zero is now.
     var back = 0 { didSet { if back != oldValue { chosen = nil; arrange() } } }
     /// The creature picked out with the arrow keys.
@@ -123,6 +137,7 @@ final class AppModel {
     @ObservationIgnored var onSurface: () -> Void = {}
     @ObservationIgnored var onReading: () -> Void = {}
     @ObservationIgnored var onDone: () -> Void = {}
+    @ObservationIgnored var quitSelf: () -> Void = { NSApp.terminate(nil) }
     @ObservationIgnored private var engine = CulpritEngine()
     @ObservationIgnored private var claude = ClaudeWatch()
     @ObservationIgnored private var waitingNotices: [(notice: Notice, at: Date)] = []
@@ -151,9 +166,11 @@ final class AppModel {
         let wasIdle = state == .asleep || state == .surfacing, about = notice?.app
         state = new
         if new != .surfacing && new != .peek { notice = nil }
+        if new != .peek { sharingWith = nil }
         back = 0; drill = nil; meeting = nil; ask = nil; rows = []; intros = [:]; chosen = nil; isAwakePage = false; isRestPage = false; restRows = []
         if new != .open { isPinned = false }
         if gain?.freed != nil { gain = nil }
+        if closing?.stage == .gone { dismissClosing() }
         // An old "hasn't closed" is no longer news. The app was probably kept open on purpose.
         if let c = closing, c.stage != .waiting, c.began.timeIntervalSinceNow < -60 { dismissClosing() }
         if new == .open { resource = culprit?.resource ?? .cpu; order = []; arrange() }
@@ -176,7 +193,9 @@ final class AppModel {
         culprit = engine.current
         isSustained = engine.isSustained
         history.add(s, at: now, culprit: isSustained ? culprit : nil)
+        lookForComeback(s)
         weigh(s)
+        if case .quit(let a) = ask { phoneTest = tests(on: a) }
         if Int(now / 60) != growthMinute { growthMinute = Int(now / 60); lookForGrowth() }
         if let g = growing, !s.apps.contains(where: { $0.app == g.app }) { growing = nil }
         arrange()
@@ -218,7 +237,7 @@ final class AppModel {
         return freed >= max(50 * 1_048_576, g.used / 10) ? "About \(formatBytes(freed)) of memory freed." : "It was using \(formatBytes(g.used)) of memory."
     }
 
-    private func tell(_ n: Notice) {
+    func tell(_ n: Notice) {
         waitingNotices.append((n, .now))
         tellNext()
     }
@@ -402,7 +421,8 @@ final class AppModel {
 
     /// One step back. False when there is nowhere left to go.
     @discardableResult func goBack() -> Bool {
-        if ask != nil { ask = nil } else if isAwakePage { isAwakePage = false } else if closing?.stage != .waiting, closing != nil { dismissClosing() }
+        if ask != nil { ask = nil } else if isAwakePage { isAwakePage = false }
+        else if let c = closing { if c.stage == .waiting { return false }; dismissClosing() }
         else if meeting != nil { meeting = nil } else if drill != nil { drill = nil; rows = [] }
         else if isRestPage { isRestPage = false; restRows = [] }
         else if back > 0 { back = 0 } else { return false }
@@ -416,19 +436,19 @@ final class AppModel {
         switch code {
         case 53: if !goBack() { onDone() }
         case 36, 76:
-            if ask != nil { answerYes() }
+            if ask != nil { answerYes() } else if closing != nil { return true }
             else if meeting == nil, let id = chosen { if drill == nil { look(inside: id) } else if let r = rows.first(where: { $0.id == id }) { meet(r) } }
             else { return false }
         case 123, 124:
             let step = code == 124 ? 1 : -1
-            if ask != nil { return true }
+            if ask != nil || closing != nil { return true }
             if let m = meeting {
                 let line = lineUp, i = (line.firstIndex { $0.id == m.id } ?? 0) + step
                 if line.indices.contains(i) { meet(line[i]) }
             } else if shift, drill == nil, !isRestPage { back = min(History.length - 1, max(0, back - step)) }
             else { choose(step) }
         case 125, 126:
-            if meeting == nil, ask == nil, drill != nil || isRestPage { choose(code == 125 ? 1 : -1) } else { return false }
+            if meeting == nil, ask == nil, closing == nil, drill != nil || isRestPage { choose(code == 125 ? 1 : -1) } else { return false }
         case 51 where command:
             if ask != nil || closing != nil { return true }
             if let m = meeting { askToStop(m) } else if let drill, canQuit(drill) { askToQuit(drill) } else { return false }
@@ -437,7 +457,7 @@ final class AppModel {
             isPinned.toggle()
         default:
             // The number row, 1 to 6.
-            guard let n = [18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5][Int(code)], ask == nil, !command else { return false }
+            guard let n = [18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5][Int(code)], ask == nil, closing == nil, !command else { return false }
             resource = Resource.allCases[n]
         }
         return true

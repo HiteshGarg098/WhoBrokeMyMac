@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         HotKey.action = { [weak self] in self?.notch.toggle() }
         #if TESTING
+        if QuitTest.start(CommandLine.arguments) { return }
         notch = TestOptions.start(CommandLine.arguments)
         #else
         Settings.moveIn(to: .standard)

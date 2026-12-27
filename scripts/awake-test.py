@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Does Keep awake really keep this Mac awake? Two rounds, run from your own terminal:
+"""Does Keep awake really keep this Mac awake? Run these from your own terminal, in this order:
 
+    scripts/awake-test.py quick 2 minutes, screen on. Is it tied to the one job you pick?
     scripts/awake-test.py a     WhoBrokeMyMac off. The Mac should go to sleep.
     scripts/awake-test.py b     WhoBrokeMyMac waits for a 10-minute job. The Mac should sleep only after it.
 
-Leave the Mac alone, with the lid open, once the screen goes dark. The script changes no settings.
+For a and b, leave the Mac alone with the lid open once the screen goes dark. The script changes no settings.
 """
 import json, os, re, subprocess, sys, tempfile, time
 
@@ -110,6 +111,55 @@ def judge(job_end, sleeps, samples, delay):
                     f"Without WhoBrokeMyMac it slept after {span(delay)}. Nothing else was helping for at least {span(alone)} in a row.")
 
 
+def quick(seconds=90):
+    """Two jobs run at once. The hold must last as long as the one that was picked, and no longer."""
+    if holding()[0]:
+        print("WhoBrokeMyMac is already keeping your Mac awake. Turn that off first.")
+        return 1
+    with tempfile.TemporaryDirectory() as top:
+        jobs = {}
+        try:
+            for name, length in (("ignore-me", seconds + 600), ("pick-me", seconds)):
+                os.mkdir(os.path.join(top, name))
+                jobs[name] = subprocess.Popen(["/bin/sleep", str(length)], cwd=os.path.join(top, name))
+            pick, other = jobs["pick-me"], jobs["ignore-me"]
+            print(f"Started two jobs, both called sleep. The one to pick ends in {seconds} s.")
+            print("Click the notch, then the coffee cup, then Keep awake beside the one in the pick-me folder.")
+            while not holding()[0]:
+                if pick.poll() is not None:
+                    print("The job ended before you picked it. Run this again.")
+                    return 1
+                time.sleep(0.5)
+            print(f"{clock(time.time())}  macOS lists WhoBrokeMyMac as keeping your Mac awake. Now wait, and don't touch Keep awake.")
+            while pick.poll() is None:
+                # Look at the job again after a miss, so a hold that ends with the job isn't called early.
+                if not holding()[0] and pick.poll() is None:
+                    time.sleep(1)
+                    if pick.poll() is None:
+                        print("FAIL: it let go while the job was still running.")
+                        return 1
+                time.sleep(0.5)
+            end = time.time()
+            print(f"{clock(end)}  The pick-me job finished. The other one is still running.")
+            while time.time() - end < 10:
+                if not holding()[0]:
+                    print(f"PASS: it held for the whole job and let go within {max(1, round(time.time() - end))} s of the end, with the other job still running.")
+                    return 0
+                time.sleep(0.5)
+            other.terminate()
+            other.wait()
+            time.sleep(3)
+            if not holding()[0]:
+                print("UNCLEAR: it was waiting for the ignore-me job. Run this again and pick the other one.")
+            else:
+                print("FAIL: the job is over, but your Mac is still being kept awake. (If you chose a time limit and not a job, run this again.)")
+            return 1
+        finally:
+            for j in jobs.values():
+                if j.poll() is None:
+                    j.terminate()
+
+
 def round_a():
     print("Round A: WhoBrokeMyMac must not be keeping your Mac awake.")
     wait_until_clear()
@@ -164,6 +214,8 @@ def round_b(minutes):
 if __name__ == "__main__":
     args = sys.argv[1:]
     try:
+        if args[:1] == ["quick"]:
+            sys.exit(quick(int(args[1]) if len(args) > 1 else 90))
         if args[:1] == ["a"]:
             sys.exit(round_a())
         if args[:1] == ["b"]:

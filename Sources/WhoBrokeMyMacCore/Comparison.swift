@@ -10,11 +10,28 @@ public enum Comparison {
         let cpuTotal = ticks > 0 ? min(1, busy / ticks) : 0
         let coreNanos = seconds * 1e9 * Double(ProcessInfo.processInfo.processorCount)
 
-        // CPU time of processes that ended since the last reading, by parent.
+        // CPU time already counted for processes that have since ended. macOS adds it to the parent, and if the parent ended too,
+        // to the parent's parent, so it is set against the nearest one still running.
+        func hasEnded(_ pid: Int32) -> Bool { a.processes[pid].map { b.processes[pid]?.started != $0.started } ?? false }
         var seenOfEnded: [Int32: UInt64] = [:]
-        for (pid, p) in a.processes where b.processes[pid]?.started != p.started {
-            seenOfEnded[p.parent, default: 0] += p.cpuNanos + p.finishedChildrenNanos
+        for (pid, p) in a.processes where hasEnded(pid) {
+            var heir = p.parent, steps = 0
+            while hasEnded(heir), steps < 64 { heir = a.processes[heir]!.parent; steps += 1 }
+            seenOfEnded[heir, default: 0] += p.cpuNanos + p.finishedChildrenNanos
         }
+        // First sight of an old process has no baseline. First sight of a new one starts from zero.
+        func base(_ now: ProcessCounters) -> ProcessCounters {
+            if let old = a.processes[now.pid], old.started == now.started { return old }
+            return now.started > a.machTime ? ProcessCounters(pid: now.pid) : now
+        }
+        // Time from finished children can arrive long after it was used. It may fill what the running processes left over, and no more.
+        var ended: [Int32: Double] = [:], running = 0.0
+        for (pid, now) in b.processes {
+            let base = base(now)
+            running += delta(base.cpuNanos, now.cpuNanos)
+            ended[pid] = max(0, delta(base.finishedChildrenNanos, now.finishedChildrenNanos) - Double(seenOfEnded[pid] ?? 0))
+        }
+        let late = ended.values.reduce(0, +), fits = late > 0 ? min(1, max(0, coreNanos - running) / late) : 1
         var gpu: [Int32: Double] = [:]
         if let before = a.gpuClients, let after = b.gpuClients {
             // A connection opened since the last reading did all its work in between.
@@ -24,13 +41,9 @@ public enum Comparison {
 
         var groups: [AppIdentity: AppUsage] = [:]
         for (pid, now) in b.processes {
-            var old = a.processes[pid]
-            if old?.started != now.started { old = nil }
-            // First sight of an old process has no baseline. First sight of a new one starts from zero.
-            let base = old ?? (now.started > a.machTime ? ProcessCounters(pid: pid) : now)
+            let base = base(now)
             var u = Usage()
-            let ended = max(0, delta(base.finishedChildrenNanos, now.finishedChildrenNanos) - Double(seenOfEnded[pid] ?? 0))
-            u.cpu = (delta(base.cpuNanos, now.cpuNanos) + ended) / coreNanos
+            u.cpu = (delta(base.cpuNanos, now.cpuNanos) + (ended[pid] ?? 0) * fits) / coreNanos
             u.memory = Double(now.memoryBytes)
             u.energy = delta(base.energyNanojoules, now.energyNanojoules) / 1e9 / seconds
             u.disk = delta(base.diskBytes, now.diskBytes) / seconds

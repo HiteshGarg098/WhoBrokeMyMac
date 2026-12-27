@@ -1,0 +1,194 @@
+<!doctype html><meta charset=utf-8><style>@font-face{font-family:D;src:url(../Resources/Fonts/Doto.ttf);font-weight:100 900}body{margin:0;background:#000}</style><canvas id=c width=1920 height=1080></canvas>
+<script>
+const W=1920,H=1080,g=c.getContext('2d'),RED='#FF2D2D',LIT='#F2F2F2',MID='#8D8D8D',MR='#B01818',OFF='#171717',SF='-apple-system,system-ui,sans-serif';
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),seg=(t,a,b)=>cl((t-a)/(b-a)),mix=(a,b,k)=>a+(b-a)*k;
+const out=x=>1-(1-x)**3,io=x=>x<.5?4*x**3:1-(-2*x+2)**3/2,spring=(x,b=.28)=>x<=0?0:1-Math.exp(-x*9)*Math.cos(x*13*b*2.4);
+const fr=x=>x-Math.floor(x),noise=(a,b)=>fr(Math.sin(a*127.1+b*311.7)*43758.5453);
+const hash=s=>{let h=2166136261;for(const ch of s)h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;return h%997};
+function lit(seed,x,y,o){const m=Math.min(x,8-x);if((y==2||y==3)&&m==2)return o.blink&&y==2;if(o.angry&&y==4&&m>2)return false;
+ if(y==0)return m==1+seed%3;if(y==6)return m==(o.step?1:2)||(m==3&&seed%2==1);if(y==1||y==5)return m>=(noise(seed,y)>.6?2:1);return m>1||noise(seed+3,y*9+m)>.25}
+// ---- dots
+let P=20,OX=0,OY=0;const at=(x,y,p,ox,oy)=>[ox+(x+.5)*p,oy+(y+.5)*p];
+const batch={};function dot(x,y,r,col){(batch[col]??=[]).push(x,y,r)}
+function flush(){for(const k in batch){g.fillStyle=k;g.beginPath();const b=batch[k];for(let i=0;i<b.length;i+=3){g.moveTo(b[i]+b[i+2],b[i+1]);g.arc(b[i],b[i+1],b[i+2],0,7)}g.fill();delete batch[k]}}
+function set(x,y,col,p=P,ox=OX,oy=OY,r=.44){const[a,b]=at(x,y,p,ox,oy);dot(a,b,p*r,col)}
+function creature(seed,x0,base,col,o={},z=1,p=P,ox=OX,oy=OY){for(let y=0;y<7;y++)for(let x=0;x<9;x++)if(lit(seed,x,y,o))for(let i=0;i<z;i++)for(let j=0;j<z;j++)set(x0+x*z+i,base+(y-7)*z+j,col,p,ox,oy)}
+const glyph={};function prep(){const k=document.createElement('canvas');k.width=160;k.height=300;const x=k.getContext('2d',{willReadFrequently:true});
+ for(let i=32;i<127;i++){const ch=String.fromCharCode(i);x.fillStyle='#000';x.fillRect(0,0,160,300);x.fillStyle='#fff';x.font='100 200px D';x.fillText(ch,0,200);const d=x.getImageData(0,0,160,300).data,o=[];for(let r=0;r<9;r++)for(let q=0;q<6;q++)if(d[((70+r*20)*160+10+q*20)*4]>100)o.push([q,r]);glyph[ch]=o}}
+function textDots(s){const o=[];[...s].forEach((ch,i)=>{for(const[q,r]of glyph[ch])o.push([i*6+q,r,i])});return o}
+// Big dot text centred on cx, top at y. show(i,q,r)-> {a: size 0..1, dx, dy, c}
+function big(s,cx,y,p,col,fx){const x0=cx-(s.length*6-1)*p/2;for(const[q,r,i]of textDots(s)){const f=fx?fx(i,q,r):null;if(f&&f.a<=0)continue;dot(x0+(q+.5)*p+(f?.dx||0),y+(r+.5)*p+(f?.dy||0),p*.44*(f?.a??1),f?.c||col)}}
+const typeIn=(t,t0,sp=.035)=>(i,q,r)=>{const k=cl((t-t0-i*sp-noise(q,r)*.12)/.16);return{a:out(k)*(1+.5*Math.sin(k*3.14)),dy:(1-out(k))*-14}};
+const inOut=(t,t0,t1,sp=.03)=>{const f=typeIn(t,t0,sp);return(i,q,r)=>{const e=f(i,q,r),k=cl((t-t1-noise(q,r+3)*.2)/.18);e.a*=1-k;e.dy+=k*k*30;return e}};
+let offGrid;function grid(){if(!offGrid){offGrid=document.createElement('canvas');offGrid.width=W;offGrid.height=H;const x=offGrid.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H);x.fillStyle=OFF;for(let y=0;y<54;y++)for(let i=0;i<96;i++){x.beginPath();x.arc(i*20+10,y*20+10,8.8,0,7);x.fill()}}g.drawImage(offGrid,0,0)}
+const rr=(x,y,w,h,r,f)=>{g.fillStyle=f;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()};
+const tx=(s,x,y,sz,wt=600,f='#fff',al='left')=>{g.font=`${wt} ${sz}px ${SF}`;g.fillStyle=f;g.textAlign=al;g.fillText(s,x,y);g.textAlign='left'};
+// ---- cast
+const cast=[['Code',.072],['Design',.05],['Chat',.031],['Mail',.018],['Tab Hoarder',.31],['Music',.012],['Notes',.008],['Calls',.005]];
+const seeds={'Tab Hoarder':hash('com.google.Chrome')};const seed=n=>seeds[n]??hash('app.'+n.toLowerCase()+'.demo');
+const BAD=4,HSEED=seeds['Tab Hoarder'];
+const pose=(t,i,hot)=>{const w=hot?1:.15,s=i*1.73;return{step:Math.floor(t*(2+w*8))%2==i%2,blink:(t*.7+s)%4<.14,hop:Math.round(Math.abs(Math.sin(t*(1.6+w*7)+s))*(hot?2:.7)),angry:hot}};
+// ---- scenes
+function slow(t){grid();
+ // the film itself lags: time freezes, then lurches
+ const lag=[1.75,2.3,2.62,3.2,3.45,3.95];let u=t;if(t>1.75)u=lag.filter(x=>x<=t).pop();
+ const j=t>1.75?Math.floor(noise(Math.round(u*100),1)*5)-2:0;
+ ['Your Mac','is slow.'].forEach((s,l)=>big(s,970+j*20,300+l*200,20,LIT,(i,q,r)=>{const e=typeIn(u,.35,.055)(i+l*9,q,r);if(t>1.75){const band=noise(r+l*9,Math.round(u*100));e.dx=band>.62?Math.round((band-.7)*14)*20:0}return e}));
+ const n=64,f=u<1.75?out(seg(u,.9,1.75))*.92:[.92,.93,.6,.61,.3,.31][lag.indexOf(u)];
+ for(let x=0;x<n;x++)for(let y=0;y<2;y++)set(16+x,37+y,x<n*f&&t>.7?(t>2.6?RED:MID):t>.7?'#2a2a2a':OFF);
+ flush()}
+function lineup(t){// 4..8 line-up, 8..11 the drop
+ const d=t-8,hot=d>=0,sh=hot?Math.exp(-d*5)*26:0;g.save();g.fillStyle='#000';g.fillRect(0,0,W,H);
+ if(hot){const z=1+.06*Math.exp(-d*4);g.translate(W/2+Math.sin(d*90)*sh,H/2+Math.cos(d*77)*sh);g.scale(z,z);g.translate(-W/2,-H/2)}
+ grid();const floor=46,lx=mix(-10,106,.5+.5*Math.sin((t-6)*2.6-1.5)),search=seg(t,5.9,6.2)*(1-seg(t,7.7,8));
+ cast.forEach(([n,share],i)=>{const t0=4+i*.25;if(t<t0)return;const x0=5+i*11,bad=i==BAD&&hot,k=spring(t-t0,.5),p=pose(t,i,bad);
+  const tall=hot?Math.round((i==BAD?29:Math.sqrt(share)*24)*spring(d-(i==BAD?0:.08+i*.02),i==BAD?.32:.4)):0;
+  const drop=Math.round((1-k)*-12),scare=hot&&i!=BAD?Math.round(5*Math.abs(Math.sin(cl(d*3.2,0,6.28)))*Math.exp(-d*1.6)):0;
+  let col=bad?RED:LIT;if(!hot&&search>0){const near=cl(1-Math.abs(x0+4.5-lx)/11),v=Math.round(mix(242,mix(58,242,near),search));col=`rgb(${v},${v},${v})`}
+  for(let y=0;y<tall;y++)for(let x=0;x<11;x++){const e=y==tall-1||x==0||x==10;if(e||(x+y+Math.floor(t*(bad?12:2)))%3==0)set(x0-1+x,floor-1-y,e?col:bad?MR:'#6b6b6b')}
+  if(!tall)for(let x=0;x<11;x++)set(x0-1+x,floor,'#3a3a3a');
+  creature(seed(n),x0,floor-tall+drop-p.hop-scare,col,p)});
+ if(hot){for(let i=0;i<70;i++){const L=.9,u=fr(d*.9+noise(i,2)),born=d-u*L/.9;if(born<0)continue;const x=49+4.5+(noise(i,5)-.5)*13+(noise(i,8)-.5)*22*u,y=floor-31-noise(i,4)*4-22*u+26*u*u;const X=Math.round(x),Y=Math.round(y);if(X<45||(X>47&&X<60&&Y>5&&Y<18))continue;set(X,Y,u>.7?MR:RED)}}
+ if(search>0&&!hot)for(let y=0;y<54;y++)for(let x=0;x<96;x++){const q=(x-lx)/12,w=(y-41)/9;if(q*q+w*w<1&&!((y>38&&y<46)))set(x,y,'#2b2b2b')}
+ flush();
+ if(!hot)big('Who did it?',970,200,20,LIT,typeIn(t,6,.05));
+ else ['This','one.'].forEach((s,l)=>big(s,470,100+l*200,20,RED,inOut(t,8.5+l*.5,10.6,.05)));
+ flush();g.restore();if(hot&&d<.12){g.fillStyle=`rgba(255,45,45,${.7*(1-d/.12)})`;g.fillRect(0,0,W,H)}}
+// the desktop, in points at scale 1.6
+const Z=1.6,NW={rest:[200,34],say:[430,112],open:[680,540]};
+function notchSize(t){const a=NW.rest,b=NW.say,c2=NW.open;let w=a[0],h=a[1];const k1=spring((t-12.5)*1.05,.3),k2=spring((t-16)*.95,.24),k3=out(seg(t,24.62,24.95)),k4=spring(t-27,.3),k5=out(seg(t,29,29.3));
+ w=mix(w,b[0],k1);h=mix(h,b[1],k1);w=mix(w,c2[0],k2);h=mix(h,c2[1],k2);w=mix(w,a[0],k3);h=mix(h,a[1],k3);w=mix(w,b[0],k4);h=mix(h,b[1],k4);return[mix(w,a[0],k5),mix(h,a[1],k5)]}
+function notchPath(w,h){const r=Math.min(30,h*.4),s=10;g.beginPath();g.moveTo(-w/2-s,-2);g.lineTo(-w/2-s,0);g.quadraticCurveTo(-w/2,0,-w/2,s);g.lineTo(-w/2,h-r);g.quadraticCurveTo(-w/2,h,-w/2+r,h);g.lineTo(w/2-r,h);g.quadraticCurveTo(w/2,h,w/2,h-r);g.lineTo(w/2,s);g.quadraticCurveTo(w/2,0,w/2+s,0);g.lineTo(w/2+s,-2);g.closePath()}
+function cam(t){const z=mix(mix(3.4,2.15,io(seg(t,11,12.4))),1,io(seg(t,15.7,16.5)));return mix(z,2.15,io(seg(t,25.8,27)))}
+function wallpaper(t,calm){const a=g.createLinearGradient(0,0,W*.4,H);a.addColorStop(0,calm?'#7F9BB8':'#59687E');a.addColorStop(1,calm?'#3C5A78':'#262F3D');g.fillStyle=a;g.fillRect(0,0,W,H);
+ g.fillStyle='rgba(255,255,255,.05)';for(let i=0;i<7;i++){g.beginPath();g.arc(W*.78,H*1.25,260+i*170+Math.sin(t*.8+i)*8,0,7);g.fill()}}
+function desktop(t){const near=1+.23*io(seg(t,21,21.7))*(1-io(seg(t,24.7,25.5)));g.save();g.translate(W/2,0);g.scale(near,near);g.translate(-W/2,0);const calm=t>24.6;wallpaper(t,calm);
+ const z=cam(t)*Z,[w,h]=notchSize(t);let sx=0;if(t>24.5&&t<25.4)sx=Math.sin(t*95)*22*Math.exp(-(t-24.5)*6);
+ g.save();g.translate(W/2+sx,0);g.scale(z,z);
+ g.fillStyle='rgba(0,0,0,.18)';g.fillRect(-W,0,W*2,34);['File','Edit','View'].forEach((s,i)=>tx(s,-560+i*56,22,13,500,'rgba(255,255,255,.85)'));tx('Sat 27 Dec  9:41',580,22,13,500,'rgba(255,255,255,.85)','right');
+ g.save();g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=40*z*seg(h,40,200);g.shadowOffsetY=8*z*seg(h,40,200);notchPath(w,h);g.fillStyle='#000';g.fill();g.restore();
+ // the warning glow under a resting notch
+ const warn=seg(t,11.6,12.4)*(1-seg(t,12.5,12.6));if(warn){const q=g.createRadialGradient(0,30,4,0,30,110);q.addColorStop(0,`rgba(255,45,45,${.95*warn})`);q.addColorStop(1,'rgba(255,45,45,0)');g.save();g.beginPath();g.rect(-140,34,280,90);g.clip();g.fillStyle=q;g.fillRect(-140,34,280,90);g.restore()}
+ g.save();notchPath(w,h);g.clip();
+ const say=seg(t,12.7,12.95)*(1-seg(t,15.95,16.1));if(say){g.globalAlpha=say;mini(t,HSEED,true,'Tab Hoarder','31% of all CPU, for '+(33+Math.floor(t-12.5))+' seconds')}
+ const pan=seg(t,16.15,16.45)*(1-seg(t,20.95,21.05));if(pan){g.globalAlpha=pan;panel(t)}
+ const ask=seg(t,21.05,21.2)*(1-seg(t,24.62,24.75));if(ask){g.globalAlpha=ask;question(t)}
+ const back=seg(t,27.2,27.45)*(1-seg(t,28.95,29.05));if(back){g.globalAlpha=back;mini(t,HSEED,false,'Tab Hoarder is gone','About 1.9 GB of memory freed.')}
+ g.globalAlpha=1;g.restore();g.restore();
+ // captions
+ const cy=t<16?640:930;if(t>11.2&&t<12.7)big('It lives in your notch.',W/2,640,12,'#fff',inOut(t,11.25,12.3,.018));
+ if(t>12.7&&t<16.2)big('And it names names.',W/2,640,14,'#fff',inOut(t,13.1,15.6,.03));
+ if(t>16.4&&t<21.2)big(t<18.9?'Every app is a little creature.':'The more it uses, the taller it gets.',W/2,935,8,'#fff',t<18.9?inOut(t,16.7,18.5,.015):inOut(t,18.95,20.7,.015));
+ if(t>25.6&&t<29.4)big('Much better.',W/2,640,16,'#fff',inOut(t,25.9,28.7,.04));flush();
+ pointer(t);
+ if(t>=24.5)blast(t);g.restore()}
+function mini(t,s,hot,a,b){const p=pose(t,0,hot);const x=-190,y=44;creature(s,0,9-p.hop,hot?RED:LIT,p,1,5.4,x,y);flush();ptsBig(a,x+68,y+1,a.length>12?2.2:2.75,'#fff');flush();tx(b,x+68,y+44,14,500)}
+function ptsBig(s,x,y,p,col){for(const[q,r]of textDots(s))dot(x+(q+.5)*p,y+(r+.5)*p,p*.46,col)}
+const pill=(s,x,y,w,h,f,c2,press)=>{g.save();g.translate(x+w/2,y+h/2);const k=1-.08*(press||0);g.scale(k,k);rr(-w/2,-h/2,w,h,h/2,f);tx(s,0,4.6,13,650,c2,'center');g.restore()};
+const press=(t,a)=>Math.max(0,1-Math.abs(t-a)/.14);
+function display(cols,rows,x,y,p){g.fillStyle='#1c1c1c';g.beginPath();for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=x+(i+.5)*p,b=y+(j+.5)*p;g.moveTo(a+p*.44,b);g.arc(a,b,p*.44,0,7)}g.fill()}
+function panel(t){const L=-314,grow=t-16.25;ptsBig('Tab Hoarder is using the most CPU',L,46,2.05,'#fff');flush();tx('31% of all CPU, for '+(36+Math.floor(t-16))+' seconds',L,84,14,400,'#a5a5a5');
+ pill('Quit',L+572,44,56,32,LIT,'#000',press(t,20.75));
+ tx('Whole Mac',L,123,14,650);tx('51% of CPU used',L+628,123,14,500,'#fff','right');
+ const p=5,n=125;const fill=out(seg(grow,0,.7));for(let i=0;i<n;i++)for(let y=0;y<3;y++){const f=i/n/fill;dot(L+(i+.5)*p,132+(y+.5)*p,p*.44,f<.31?RED:f<.382?MID:f<.432?LIT:f<.463?MID:f<.51?LIT:'#262626')}
+ const rows=40,top=160;display(n,rows,L,top,p);const slot=n/8;const order=[4,0,1,2,3,5,6,7];
+ order.forEach((ci,i)=>{const[nm,sh]=cast[ci],hot=ci==BAD,x0=Math.round(i*slot+(slot-11)/2),lv=Math.max(1,Math.round(Math.sqrt(sh)*(rows-11)*1.35*spring(grow-i*.05,.3))),col=hot?RED:LIT;
+  for(let y=0;y<Math.min(lv,rows-9);y++)for(let x=0;x<11;x++){const e=y==lv-1||x==0||x==10;if(e||(x+y+Math.floor(t*(hot?9:2)))%3==0)dot(L+(x0+x+.5)*p,top+(rows-1-y+.5)*p,p*.44,e?col:hot?MR:MID)}
+  const q=pose(t,i,hot);creature(seed(nm),x0+1,rows-Math.min(lv,rows-9)-q.hop,col,q,1,p,L,top);
+  if(hot)for(let k=0;k<10;k++){const u=fr(t*1.2+noise(k,2)),x=x0+5+(noise(k,5)-.5)*14,y=rows-lv-7-9*u+9*u*u;if(y>0)dot(L+(Math.round(x)+.5)*p,top+(Math.round(y)+.5)*p,p*.44,u>.7?MR:RED)}
+  const cx=L+(x0+5.5)*p;flush();tx(nm,cx,top+rows*p+18,12,650,hot?RED:'#fff','center');tx((sh*100).toFixed(sh>.1?0:1)+'%',cx,top+rows*p+34,12,500,hot?RED:'#a5a5a5','center')});
+ for(let i=0;i<60;i++)for(let y=0;y<5;y++){const bad=i>55||(i>18&&i<25),h=i>55?3:1;dot(L+17+i*10.1,410+y*5,2.2,4-y<h?(bad?RED:MID):'#1c1c1c')}flush();tx('1 hour ago',L,450,12,400,'#a5a5a5');tx('Now',L+628,450,12,400,'#a5a5a5','right');
+ [['CPU','51%'],['Memory','11.6 GB'],['GPU','26%'],['Energy','8.0 W'],['Network','981 KB/s'],['Disk','4 MB/s']].forEach(([a,b],i)=>{const x=L+i*105.6;rr(x,464,100,42,10,i?'#212121':LIT);tx(a,x+50,482,13,650,i?'#fff':'#000','center');tx(b,x+50,498,11.5,500,i?'#a5a5a5':'#444','center')})}
+function question(t){const L=-314,p=5;ptsBig('Tab Hoarder',L+36,46,2.6,'#fff');for(const[a,b]of[[0,3],[1,2],[1,3],[1,4],[2,1],[2,2],[2,3],[2,4],[2,5],[3,2],[3,3],[3,4],[4,2],[4,3],[4,4],[5,2],[5,3],[5,4]])dot(L+4+a*3.6,48+b*3.6,1.7,'#fff');flush();tx('5 processes will close.',L+36,90,14,400,'#a5a5a5');
+ const top=112,cols=50,rows=78;display(cols,rows,L,top,p);
+ for(let j=0;j<2;j++)for(let i=0;i<3;i++){const x=5+i*13,y=27+j*26;for(let a=0;a<12;a++)for(let b=0;b<24;b++)if(a==0||a==11||b==0||b==2||b==23||((i+j)%2==0&&a>1&&a<10&&b>4&&b%2==1&&b<21&&a<4+noise(i*7+b,j)*8))dot(L+(x+a+.5)*p,top+(y+b+.5)*p,p*.44,'#4a4a4a')}
+ const sc=seg(t,22,22.3),shake=sc?Math.round(Math.sin(t*38)):0;creature(HSEED,12+shake,26,RED,{angry:true,step:Math.floor(t*10)%2==0},3,p,L,top);
+ for(let i=0;i<4;i++){const u=fr(t*1.6+i*.25),s=i%2?1:-1;dot(L+(Math.round(25.5+s*(14.5+u*5))+.5)*p,top+(Math.round(3+u*10)+.5)*p,p*.44,LIT)}flush();
+ const k=spring(t-21.25,.35);g.save();const bx=L+274,by=top;g.translate(bx,by+30);g.scale(k,k);g.translate(0,-30);g.fillStyle=RED;[[10,0,334,86],[5,5,344,76],[0,10,354,66],[-7,19,10,4],[-12,19,10,4],[-3,23,6,8]].forEach(r=>g.fillRect(...r));
+ const full=['If you quit me, all my windows close','and anything running in them stops. I','might not ask about unsaved work.'];let left=Math.floor((t-21.4)*58);full.forEach((s,i)=>{tx(s.slice(0,Math.max(0,left)),16,28+i*20,16.5,700,'#000');left-=s.length});g.restore();
+ const b=seg(t,22.9,23.1);g.globalAlpha*=b;pill('Keep it open',L+274,212,106,32,'#292929','#fff');pill('Quit anyway',L+389,212,106,32,RED,'#000',press(t,24.45))}
+const pt=(x,y)=>[W/2+x*Z,y*Z];
+function pointer(t){const q=pt(286,62),a=pt(128,230),n=pt(60,70);let x,y,v=0;const path=(p1,p2,k)=>[mix(p1[0],p2[0],k),mix(p1[1],p2[1],k)-60*Math.sin(k*3.14)];
+ if(t>15&&t<16.6){v=1;[x,y]=path([1560,900],[1010,300],io(seg(t,15.05,15.75)));v=1-seg(t,16.3,16.6)}else if(t>=19.7&&t<24.62){v=seg(t,19.7,19.9);[x,y]=t<21.4?path([1600,900],q,io(seg(t,19.75,20.6))):path(q,a,io(seg(t,23.1,24.2)))}
+ curs(t,x,y,v,[15.9,20.75,24.45])}
+function curs(t,x,y,v,clicks){if(!v)return;const cl1=clicks.reduce((m,c)=>Math.max(m,press(t,c)),0);
+ for(const c of clicks){const u=(t-c)/.4;if(u>0&&u<1){g.strokeStyle=`rgba(255,255,255,${1-u})`;g.lineWidth=5*(1-u);g.beginPath();g.arc(x,y,14+u*50,0,7);g.stroke()}}
+ g.save();g.globalAlpha=v;g.translate(x,y);const s=2.1*(1-.15*cl1);g.scale(s,s);g.beginPath();[[0,0],[0,17],[4,13.4],[6.7,19.4],[9.6,18.1],[7,12.3],[12.2,12]].forEach(([i,j],k)=>k?g.lineTo(i,j):g.moveTo(i,j));g.closePath();g.shadowColor='rgba(0,0,0,.4)';g.shadowBlur=8;g.fillStyle='#000';g.fill();g.shadowBlur=0;g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke();g.restore()}
+function blast(t){const u=t-24.5;if(u<0||u>2.4)return;const parts=[];for(let y=0;y<7;y++)for(let x=0;x<9;x++)if(lit(HSEED,x,y,{angry:true}))for(let i=0;i<9;i++)parts.push([x*3+i%3,y*3+Math.floor(i/3)]);
+ const[ox,oy]=pt(-314+12*5,112+5*5);parts.forEach(([x,y],i)=>{const x0=ox+(x+.5)*8,y0=oy+(y+.5)*8,a=Math.atan2(y-10,x-13)+(noise(i,3)-.5)*1.1,v=350+noise(i,6)*1500,dr=1-Math.exp(-u*2.2);
+  const px=x0+Math.cos(a)*v*dr*.55+260*u*noise(i,9),py=y0+Math.sin(a)*v*dr*.4+900*u*u*.55,r=(4+noise(i,7)*9)*(1-seg(u,1.4,2.4));if(r>0&&py<H+20)dot(px,py,r,i%5==0?LIT:i%7==0?MR:RED)});flush();
+ if(u<.14){g.fillStyle=`rgba(255,255,255,${.85*(1-u/.14)})`;g.fillRect(0,0,W,H)}}
+// ---- keep awake, then four quick ones (29 to 47)
+const OWN=hash('app.whobrokemymac.notch'),CUP=[".#..#....","..#..#...",".........","#######..","#######.#","#######.#","########.",".#####..."];
+const art=(rows,x,y,p,col)=>rows.forEach((l,j)=>[...l].forEach((ch,i)=>ch=='#'&&dot(x+(i+.5)*p,y+(j+.5)*p,p*.44,col)));
+const T={open:31,click:33.6,shut:35.6,done:37.2,look:39,back:41,grow:43,ask:45,end:47};
+function extraSize(t){const tr=(a,b,k)=>[mix(a[0],b[0],k),mix(a[1],b[1],k)];let s=NW.rest;
+ s=tr(s,NW.open,spring((t-T.open)*.95,.24));s=tr(s,[250,34],out(seg(t,T.shut,T.shut+.4)));s=tr(s,NW.say,spring(t-T.done,.3));s=tr(s,NW.open,spring((t-T.look)*1.1,.26));
+ if(t>=T.back)s=tr(NW.rest,NW.say,spring((t-T.grow-.05)*1.2,.34));if(t>=T.ask-.12)s=tr(NW.say,[330,70],Math.sin(seg(t,T.ask-.12,T.ask+.14)*3.1416));return s}
+function extraCam(t){if(t>=T.back)return 2.15;let z=mix(2.15,1.23,io(seg(t,30.6,31.4)));z=mix(z,2.15,io(seg(t,T.shut,T.shut+.8)));return mix(z,1,io(seg(t,T.look-.15,T.look+.35)))}
+function extra(t){if(t>=T.back&&t<T.grow)return rewind(t);
+ const night=seg(t,29.5,30.7)*(1-seg(t,38.7,39.1));wallpaper(t,true);
+ if(night){g.fillStyle=`rgba(7,10,26,${.86*night})`;g.fillRect(0,0,W,H);for(let i=0;i<90;i++){const f=.35+.65*Math.abs(Math.sin(t*1.3+i*2.1));dot(noise(i,1)*W,60+noise(i,2)*900,1.5+noise(i,3)*2.5,`rgba(255,255,255,${(f*night*.7).toFixed(2)})`)}
+  flush();const m=seg(t,29.6,38.9),mx=mix(170,1750,m),my=430-190*Math.sin(m*3.1416);g.fillStyle=`rgba(242,242,242,${night})`;for(let y=0;y<9;y++)for(let x=0;x<9;x++){const d=Math.hypot(x-4,y-4),e=Math.hypot(x-6,y-3);if(d<4.5&&e>3.7)dot(mx+x*11,my+y*11,4.8,`rgba(242,242,242,${night.toFixed(2)})`)}flush()}
+ const z=extraCam(t)*Z,[w,h]=extraSize(t);g.save();g.translate(W/2,0);g.scale(z,z);
+ g.fillStyle='rgba(0,0,0,.18)';g.fillRect(-W,0,W*2,34);['File','Edit','View'].forEach((s,i)=>tx(s,-560+i*56,22,13,500,'rgba(255,255,255,.85)'));
+ g.save();g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=40*z*seg(h,40,200);notchPath(w,h);g.fillStyle='#000';g.fill();g.restore();
+ // the clock runs through the night while the Mac stays up
+ if(t<T.done){const k=t<T.shut?0:io(seg(t,T.shut+.3,T.done-.15)),m=23*60+41+Math.round(k*211),hh=Math.floor(m/60)%24;tx(String(hh).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),t<T.open-.3||t>T.shut+.3?238:580,23,15,650,'#fff','right')}
+ g.save();notchPath(w,h);g.clip();
+ const up=seg(t,T.shut+.35,T.shut+.6)*(1-seg(t,T.done-.05,T.done+.05));if(up){g.globalAlpha=up;for(let y=0;y<7;y++)for(let x=0;x<9;x++)if(lit(OWN,x,y,{blink:(t%1.1)<.1}))dot(-w/2+10+x*2,9+y*2,.9,LIT);art(CUP,w/2-28,8,2,LIT);flush()}
+ const show=(a,b,f)=>{const k=seg(t,a+.14,a+.34)*(1-seg(t,b-.12,b));if(k){g.globalAlpha=k;f();g.globalAlpha=1}};
+ show(T.open,T.shut+.12,()=>awakePage(t));
+ show(T.done,T.look,()=>mini(t,OWN,false,'ffmpeg finished','Your Mac stayed awake for it.'));
+ show(T.look,T.back+.2,()=>inside(t));
+ show(T.grow,T.ask,()=>mini(t,seed('Design'),false,'Photo Editor','Memory up from 1.2 GB to 4.8 GB in 35 min'));
+ show(T.ask,T.end+.3,()=>mini(t,hash('claude-4127'),false,'Claude needs you','It has a question in my-app.'));
+ g.restore();g.restore();
+ if(t<31)big('Working late?',W/2,640,16,'#fff',inOut(t,29.65,30.7,.035));
+ if(t>T.shut&&t<T.done+.3)big('It stays up with you.',W/2,640,13,'#fff',inOut(t,T.shut+.35,T.done-.05,.018));
+ if(t>T.done&&t<T.look)big('Until the job is done.',W/2,640,13,'#fff',inOut(t,T.done+.25,T.look-.3,.018));
+ if(t>T.look&&t<T.back+.2)big('Look inside any app.',W/2,935,10,'#fff',typeIn(t,T.look+.2,.018));
+ if(t>T.grow&&t<T.ask+.2)big('Catch creeping memory.',W/2,640,13,'#fff',inOut(t,T.grow+.15,T.ask-.25,.015));
+ if(t>T.ask)big('Know when Claude waits.',W/2,640,12,'#fff',typeIn(t,T.ask+.15,.015));flush();
+ if(t>31.8&&t<T.shut+.3){g.save();g.translate(W/2,0);g.scale(1.23,1.23);g.translate(-W/2,0);const a=[1500,860],b=pt(272,253),k=io(seg(t,32.2,33.3));curs(t,mix(a[0],b[0],k),mix(a[1],b[1],k)-50*Math.sin(k*3.14),seg(t,31.9,32.1)*(1-seg(t,T.shut-.4,T.shut)),[T.click]);g.restore()}}
+function awakePage(t){const L=-314,p=5,on=t>=T.click,top=112;ptsBig('Keep awake',L+36,46,2.6,'#fff');for(const[a,b]of[[0,3],[1,2],[1,3],[1,4],[2,1],[2,2],[2,3],[2,4],[2,5],[3,2],[3,3],[3,4],[4,2],[4,3],[4,4],[5,2],[5,3],[5,4]])dot(L+4+a*3.6,48+b*3.6,1.7,'#fff');flush();
+ tx(on?'On until ffmpeg finishes':'Off',L+36,90,14,400,'#a5a5a5');if(on)pill('Turn off',L+548,44,80,32,LIT,'#000');display(50,78,L,top,p);
+ const q=(x,y,col)=>{if(x>=0&&y>=0&&x<40&&y<51)dot(L+(5+x+.5)*p,top+(27+y+.5)*p,p*.44,col)},k=on?spring(t-T.click,.4):0,tp=Math.round(mix(25,20,k)),cw=25,x0=4,base=47;
+ for(let y=tp;y<base;y++){const n=Math.max(0,y-base+4);for(let x=n;x<cw-n;x++){if(x==n||x==cw-n-1||y==base-1||y==tp)q(x0+x,y,LIT);else if(y>tp+2&&(x+y)%2==0)q(x0+x,y,on&&y>base-(t-T.click)*60?MID:'#444')}}
+ for(let y=tp+3;y<base-4;y++)for(let x=0;x<6;x++)if(x>3||y<tp+5||y>base-7)q(x0+cw+x,y,LIT);for(let x=0;x<cw+8;x++)q(x0-4+x,49,LIT);
+ if(on)for(let n=0;n<3;n++)for(let y=1;y<tp-1;y++)if(tp-y<(t-T.click)*40&&noise(y+Math.floor(t*5),n)>.18)q(Math.round(x0+Math.floor(cw*(n+1)/4)+Math.sin(y*.7+t*3+n*2)*1.6),y,y<tp/2?'#5a5a5a':MID);
+ const hop=on?Math.round(6*Math.abs(Math.sin(cl((t-T.click)*6,0,6.283)))*Math.exp(-(t-T.click)*2)):0;creature(OWN,12,26-hop,LIT,{blink:!on},3,p,L,top);
+ if(!on)for(let i=0;i<3;i++){const u=fr(t*.5+i*.33),x=39+Math.round(u*6),y=Math.round(14-u*12);for(const[a,b]of[[0,0],[1,0],[2,0],[1,1],[0,2],[1,2],[2,2]])if(y+b>=0)dot(L+(x+a+.5)*p,top+(y+b+.5)*p,p*.44,i%2?'#5a5a5a':MID)}flush();
+ const f=on?T.click:T.open+.25,e=spring(t-f,.35),bx=L+274;g.save();g.translate(bx,top+24);g.scale(e,e);g.translate(0,-24);g.fillStyle=LIT;[[10,0,334,66],[5,5,344,56],[0,10,354,46],[-7,19,10,4],[-12,19,10,4],[-3,23,6,8]].forEach(r=>g.fillRect(...r));
+ (on?["I'm keeping your Mac awake until",'ffmpeg finishes.']:['Nothing is keeping your Mac awake.','It can sleep as usual.']).forEach((s,i)=>tx(s,16,28+i*20,16.5,700,'#000'));g.restore();
+ let y=top+92;if(on){tx('macOS confirms it. On for under 1 min.',bx+4,y,13,600);y+=26}tx('Jobs running now',bx+4,y,12,400,'#a5a5a5');y=top+(on?128:112);tx('ffmpeg',bx+4,y+16,14,600);tx('Terminal, the holiday-film folder, 4 min',bx+4,y+33,12,400,'#a5a5a5');
+ if(on)tx('Waiting for this',bx+350,y+24,12,600,'#fff','right');else pill('Keep awake',bx+254,y+6,96,28,LIT,'#000',press(t,T.click-.02));
+ y+=62;tx(on?'Change how long':'Keep it awake for a while',bx+4,y,12,400,'#a5a5a5');pill('1 hour',bx+4,y+9,66,28,'#292929','#fff');pill('2 hours',bx+77,y+9,72,28,'#292929','#fff');pill('Until I turn it off',bx+156,y+9,126,28,'#292929','#fff');
+ ['Your screen can still turn off. Closing the lid normally still puts','your Mac to sleep. This turns itself off at 20% battery.'].forEach((s,i)=>tx(s,bx+4,y+62+i*16,12,400,'#a5a5a5'))}
+const PARTS=[['Tab helper',.262,'26%'],['GPU helper',.021,'2.1%'],['Network helper',.012,'1.2%'],['Extension helper',.009,'0.9%'],['Storage helper',.006,'0.6%']];
+function inside(t){const L=-314,p=5,u=t-T.look-.1;ptsBig('Tab Hoarder',L+36,46,2.6,'#fff');for(const[a,b]of[[0,3],[1,2],[1,3],[1,4],[2,1],[2,2],[2,3],[2,4],[2,5],[3,2],[3,3],[3,4],[4,2],[4,3],[4,4],[5,2],[5,3],[5,4]])dot(L+4+a*3.6,48+b*3.6,1.7,'#fff');flush();tx('5 processes',L+36,90,14,400,'#a5a5a5');pill('Ignore',L+497,44,68,32,'#292929','#fff');pill('Quit',L+573,44,55,32,LIT,'#000');
+ tx("Tab Hoarder's share of your Mac",L,123,14,650);tx('31% of CPU',L+628,123,14,500,'#fff','right');const f=out(seg(u,0,.5));for(let i=0;i<125;i++)for(let y=0;y<3;y++)dot(L+(i+.5)*p,132+(y+.5)*p,p*.44,i<39*f?RED:i<64*f?'#5a5a5a':'#262626');
+ const rows=56,top=164;display(58,rows,L,top,p);PARTS.forEach(([n,sh,pc],i)=>{const hot=!i,x0=1+i*12,lv=Math.round(Math.sqrt(sh)*73*spring(u-i*.06,.35)),col=hot?RED:LIT;for(let y=0;y<Math.max(1,lv);y++)for(let x=0;x<9;x++){const e=y==lv-1||x==0||x==8;if(e||(x+y+Math.floor(t*(hot?9:2)))%3==0)dot(L+(x0+x+.5)*p,top+(rows-1-y+.5)*p,p*.44,e?col:hot?MR:MID)}
+  const q=pose(t,i,hot);creature(hash('part'+i),x0,rows-Math.max(1,lv)-q.hop,col,q,1,p,L,top);flush();const y=166+i*44,k=out(seg(u,.1+i*.07,.35+i*.07)),a=g.globalAlpha;g.globalAlpha=a*k;tx(n,L+318+(1-k)*30,y+14,14,650,hot?RED:'#fff');tx('Process '+(4121+i*3),L+318+(1-k)*30,y+31,12,400,'#a5a5a5');tx(pc,L+565,y+21,14,650,hot?RED:'#fff','right');pill('Stop',L+573,y+2,50,28,'#292929','#fff');g.globalAlpha=a})}
+function rewind(t){const u=t-T.back;grid();g.fillStyle='#000';g.fillRect(0,0,W,260);const ago=Math.round(mix(0,23,io(seg(u,.3,1.15)))),here=59-ago,n=60;
+ for(let i=0;i<n;i++){const hot=i>56||(i>=33&&i<=38),lv=hot?13+Math.round(noise(i,4)*6):2+Math.round(noise(i,9)*4),x=18+i,sel=i==here;for(let y=0;y<22;y++){const on=y<lv;if(on||sel)set(x,44-y,on?(hot?RED:sel?LIT:'#6b6b6b'):'#4a4a4a')}}
+ for(const[a,b]of[[0,0],[-1,1],[0,1],[1,1]])set(18+here+a,46+b,LIT);
+ const bad=ago>=21;creature(seed('Code'),18+here-4,21-Math.round(Math.abs(Math.sin(t*9))*(bad?2:0)),bad?RED:LIT,{angry:bad,step:Math.floor(t*9)%2==0});flush();
+ big('Rewind the last hour.',W/2,110,14,LIT,typeIn(t,T.back+.05,.012));
+ tx(ago?ago+' min ago':'Now',360+here*20+10,1010,30,600,'#fff','center');if(bad){g.globalAlpha=seg(u,1.1,1.25);tx('Code was using the most CPU',360+here*20+130,390,32,650,RED);g.globalAlpha=1}flush()}
+function finale(t){const u=t-29.2;grid();const cx=W/2,cy=370,S=520/824,st=225*S;
+ const tile=spring(u-1.25,.3);if(u>1.25){g.save();g.translate(cx,cy);g.scale(mix(.86,1,tile),mix(.86,1,tile));g.globalAlpha=seg(u,1.25,1.4);g.shadowColor='rgba(255,45,45,.35)';g.shadowBlur=90*seg(u,1.8,2.2);rr(-260,-260,520,520,117,'#000');g.shadowBlur=0;g.strokeStyle='#333';g.lineWidth=2;g.stroke();g.restore()}
+ // a swarm gathers into the nine dots
+ let n=0;for(let r=0;r<3;r++)for(let q=0;q<3;q++){const hot=r==1&&q==2,X=cx+(q-1)*st,Y=cy+(r-1)*st,R=(hot?111:74)*S;
+  const t1=.95+(hot?.85:n*.04);n++;for(let i=0;i<26;i++){const k=io(seg(u,noise(i,q+r*3)*.35,t1));if(k>=1)continue;const a=noise(i,r*3+q+20)*6.28,d0=700+noise(i,q+31)*700,A=a+(1-k)*1.6;dot(X+Math.cos(A)*d0*(1-k),Y+Math.sin(A)*d0*(1-k),mix(5,11,k),hot?RED:LIT)}
+  const k=spring(u-t1+.05,.7);if(k>0)dot(X,Y,R*Math.max(0,k),hot?RED:LIT)}flush();
+ if(u>1.95){const X=cx+st,bl=(u>3&&u<3.12)||(u>3.25&&u<3.36)||(u>5.1&&u<5.22),look=u>2.3&&u<2.75?-8:0;for(const s of[-1,1]){g.fillStyle='#000';g.beginPath();g.ellipse(X+s*37*S+look,cy-10*S,20*S,(bl?3:20)*S,0,0,7);g.fill()}}
+ if(u>2)big('WhoBrokeMyMac',970,700,20,LIT,typeIn(t,31.2,.045));if(u>2.7){const q=seg(u,2.7,3);g.save();g.globalAlpha=q;g.fillStyle='#000';g.fillRect(0,900,W,180);g.restore()}if(u>2.7)big('Your Mac is slow. Find out who did it.',cx,922,6,LIT,typeIn(t,32,.012));flush();
+ g.globalAlpha=seg(t,32.9,33.3);tx('No account. No analytics. No network requests.',cx,1008,27,500,'#b5b5b5','center');tx('macOS 15 or later, Apple silicon. App names and readings in this film are made up.',cx,1046,22,400,'#8a8a8a','center');g.globalAlpha=1}
+const DUR=54,TAIL=18;function render(t){g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;
+ if(t<4)slow(t);else if(t<11)lineup(t);else if(t<29.3)desktop(t);else if(t<47.2)extra(t);else finale(t-TAIL);
+ const wipe=(a,b)=>{const k=1-Math.abs(t-a)/b;if(k>0){for(let y=0;y<28;y++)for(let x=0;x<49;x++){const q=cl(k*1.9-noise(x,y)*.9);if(q>0)dot(x*40,y*40,29*q,'#000')}flush()}};wipe(11,.22);wipe(41,.16);wipe(43,.16);wipe(47.2,.28);
+ const f=Math.max(1-seg(t,0,.25),seg(t,53.4,54));if(f){g.fillStyle=`rgba(0,0,0,${f})`;g.fillRect(0,0,W,H)}}
+const ready=document.fonts.load('100 200px D').then(prep);
+if(location.hash)ready.then(()=>{const s=performance.now();(function f(){render(((performance.now()-s)/1000)%DUR);requestAnimationFrame(f)})()});
+</script>

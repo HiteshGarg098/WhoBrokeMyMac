@@ -8,6 +8,8 @@ import AppKit
 ///   --check-login     turn "open at login" on, then back to how it was, and report what macOS said
 ///   --show ID DIR    look inside one running app and save pictures. A simulated phone is then shut down, so name only a test one
 ///   --demo DIR        save the README's pictures, using made-up readings, then quit
+///   --quit-test DIR   quit and stop throwaway apps in a window hidden behind the desktop, saving pictures, so the Mac can stay in use
+///   --share-test DIR  share the notch with another notch app that is already running, saving pictures
 ///   --self-test DIR   walk through every state, save a picture of each, then quit
 @MainActor
 enum TestOptions {
@@ -18,6 +20,9 @@ enum TestOptions {
         let notch = NotchController(forceVirtual: args.contains("--virtual-notch"), settings: Settings(store: UserDefaults(suiteName: suite)!))
         // Someone's real Claude sessions must not interrupt a test.
         notch.settings.tellsAboutClaude = false
+        // Another notch app must not interrupt the other tests. Opened by hand, this copy behaves like the real one.
+        let tests = ["--self-test", "--demo", "--show", "--cost", "--check-login", "--menu-test"]
+        if args.contains(where: tests.contains) { notch.findNeighbour = { _, _ in nil } }
         let start = Date()
         if args.contains("--log") {
             notch.log = { print(String(format: "%.1fs", Date().timeIntervalSince(start)), $0); fflush(stdout) }
@@ -37,6 +42,10 @@ enum TestOptions {
         if let i = args.firstIndex(of: "--demo"), i + 1 < args.count {
             let dir = URL(fileURLWithPath: args[i + 1])
             Task { await Demo.run(notch, into: dir); NSApp.terminate(nil) }
+        }
+        if let i = args.firstIndex(of: "--share-test"), i + 1 < args.count {
+            let dir = URL(fileURLWithPath: args[i + 1])
+            Task { await ShareTest.run(notch, into: dir); NSApp.terminate(nil) }
         }
         if args.contains("--cost") { Task { await SelfTest.cost(notch); NSApp.terminate(nil) } }
         if let i = args.firstIndex(of: "--self-test"), i + 1 < args.count {

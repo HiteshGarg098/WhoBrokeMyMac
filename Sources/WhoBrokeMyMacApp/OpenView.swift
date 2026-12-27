@@ -13,7 +13,7 @@ struct OpenView: View {
             header.frame(height: 54, alignment: .top)
             // The bar is about usage, so it leaves when a process introduces itself, and the resource buttons leave too when a
             // question is being asked. What remains takes up the room, so the panel never changes size.
-            let bare = model.ask != nil || model.isAwakePage, short = bare || model.meeting != nil
+            let bare = model.ask != nil || model.isAwakePage || model.closing != nil, short = bare || model.meeting != nil
             if !short {
                 HStack {
                     Text(model.barTitle).fontWeight(.semibold)
@@ -27,6 +27,7 @@ struct OpenView: View {
             Group {
                 if model.isAwakePage { AwakeView(model: model, stage: stage, rate: rate) }
                 else if let w = model.warning { WarnView(model: model, id: w.id, scene: w.scene, says: w.says, stage: stage, rate: rate) }
+                else if let c = model.closing { ClosingView(model: model, closing: c, stage: stage, rate: rate) }
                 else if let m = model.meeting { MeetView(model: model, who: m, stage: stage, rate: rate) }
                 else if model.drill != nil { drill }
                 else if model.isRestPage { rest }
@@ -64,23 +65,21 @@ struct OpenView: View {
             if model.awake.isOn { Pill("Turn off", .main) { model.awake.stop() } }
         } else if model.ask != nil {
             // The answers sit under the creature's warning, so they can't be mistaken for the button that asked.
-        } else if let c = model.closing {
-            if c.stage == .stuck {
-                Pill("Wait") { model.dismissClosing() }
-                if !c.isPhone { Pill(c.isApp ? "Force quit" : "Force stop", .danger) { model.askToForce() } }
-            } else if c.stage == .refused { Pill("OK", .main) { model.dismissClosing() } }
+        } else if model.closing != nil {
+            // So do the choices when it hasn't closed.
         } else if let m = model.meeting {
             if model.canStop(m) { Pill("Stop", .main) { model.askToStop(m) } }
+            else if model.drill?.id == Guide.ownID { Pill("Quit", .main) { model.askToStop(m) } }
         } else if let app = model.drill {
             pin
             if !AppModel.isProtected(app) || app == .macOS { Pill(model.isIgnored(app) ? "Stop ignoring" : "Ignore") { model.toggleIgnore(app) }.help("Turn alerts about \(app.name) off or on") }
             if model.canQuit(app) { Pill(app.simulatedDevice == nil ? "Quit" : "Shut down", .main) { model.askToQuit(app) } }
         } else if model.back == 0, !model.isRestPage {
             // While the title is about an app that has just closed, a Quit button here would seem to mean that one.
-            if model.gain == nil, let c = model.culprit {
+            if model.gain == nil, model.comeback == nil, let c = model.culprit {
                 if model.canQuit(c.app), c.app.simulatedDevice == nil { Pill("Quit", .main) { model.askToQuit(c.app) }.accessibilityLabel("Quit \(c.app.name)") }
                 else { Pill("Look inside", .main) { model.look(inside: c.app.id) } }
-            } else if model.gain == nil, let g = model.growing { Pill("Look inside", .main) { model.look(inside: g.app.id) } }
+            } else if model.gain == nil, model.comeback == nil, let g = model.growing { Pill("Look inside", .main) { model.look(inside: g.app.id) } }
             pin
             Button { model.showAwake() } label: {
                 DotArt(rows: DotArt.cup, pitch: 2.1, color: model.awake.isOn ? Palette.lit : Palette.soft).frame(width: 32, height: 32)
@@ -257,16 +256,17 @@ struct Creatures: View {
         ZStack {
             VStack(spacing: 6) {
                 DotDisplay(rate: rate) { d, dt in stage.columns(&d, actors, burst: burst, dt) }.accessibilityHidden(true)
-                Color.clear.frame(height: 30)
+                // Room for a name on two lines and its value.
+                Color.clear.frame(height: 44)
             }
             HStack(spacing: 0) {
                 ForEach(labels) { l in
                     let content = VStack(spacing: 1) {
                         Spacer(minLength: 0)
-                        Text(l.name).fontWeight(.semibold).foregroundStyle(l.isHot ? Palette.red : .white).lineLimit(1)
+                        Text(l.name).fontWeight(.semibold).foregroundStyle(l.isHot ? Palette.red : .white).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
                         Text(l.value).foregroundStyle(l.isHot ? Palette.red : Palette.soft)
                     }
-                    .font(.system(size: 11.5)).padding(.horizontal, 2).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle()).help(l.name)
+                    .font(.system(size: 11.5)).padding(.horizontal, 1).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle()).help(l.name)
                     if let action = l.action {
                         Button(action: action) { content }.buttonStyle(.plain).accessibilityLabel("\(l.name), \(l.value). Look inside")
                     } else { content.accessibilityElement(children: .combine) }
@@ -341,6 +341,35 @@ struct MeetView: View {
                 .onHover { hovered = $0 ? r.id : hovered == r.id ? nil : hovered }
                 .accessibilityLabel(r.intro.title).accessibilityAddTraits(here ? .isSelected : [])
             }
+        }
+    }
+}
+
+/// The same creature after the answer: trembling while it closes, bursting once it has really gone, or calm if it stays.
+struct ClosingView: View {
+    let model: AppModel
+    let closing: AppModel.Closing
+    let stage: Stage
+    let rate: Double
+
+    var body: some View {
+        let c = closing, leaving = c.stage == .waiting || c.stage == .gone
+        HStack(alignment: .top, spacing: 24) {
+            DotDisplay(rate: rate) { d, dt in
+                stage.meet(&d, Actor(id: c.actor, share: 1, isHot: leaving, activity: 0.2), scene: c.scene, scared: leaving, way: 0, leaving: leaving ? c.began : nil,
+                           burst: c.stage == .gone ? model.burst : nil, dt)
+            }
+            .frame(width: 250).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 14) {
+                if let says = model.closingSays { Speech(says, color: leaving ? Palette.red : Palette.lit) }
+                HStack(spacing: 8) {
+                    if c.stage == .stuck {
+                        Pill(c.isPhone ? "OK" : "Wait") { model.dismissClosing() }
+                        if !c.isPhone { Pill(c.isApp ? "Force quit" : "Force stop", .danger) { model.askToForce() } }
+                    } else if c.stage == .refused { Pill("OK", .main) { model.dismissClosing() } }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
