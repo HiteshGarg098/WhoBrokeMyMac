@@ -22,7 +22,7 @@ The test opens the real window, checks each state and saves pictures to the fold
 
 Quit WhoBrokeMyMac first and leave the Mac alone while it runs, because a click or hover can spoil a check.
 
-`scripts/check-windows.sh FOLDER` runs both, and the notch-sharing test below, in one go.
+`scripts/check-windows.sh FOLDER` runs both, the notch-sharing test below, and a pretend Mac without a notch, in one go.
 
 To check only quitting, add `--quit-test` after the folder. That runs behind the desktop picture, so you can carry on using the Mac. Add `--still` as well to see it with Reduce Motion.
 

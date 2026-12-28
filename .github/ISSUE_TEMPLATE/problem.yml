@@ -1,0 +1,31 @@
+name: Something went wrong
+description: A wrong culprit, an annoying alert, a crash, or anything that looks broken.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Thank you. This is a beta tested on one Mac, so your report really helps. **Reports are public.** Check that pictures don't show anything private, such as app, project or folder names."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: "It blamed Safari for 40% of the CPU, but Activity Monitor showed almost nothing."
+    validations: { required: true }
+  - type: input
+    id: mac
+    attributes:
+      label: Which Mac and macOS version?
+      description: Apple menu, then About This Mac.
+      placeholder: MacBook Pro 14-inch, M3, macOS 15.6
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does WhoBrokeMyMac appear?
+      options: [In the notch, As a pill in the menu bar, As a pill at the top centre of the screen, Nowhere]
+    validations: { required: true }
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Steps to make it happen again, a picture, or other notch and menu bar apps you use.

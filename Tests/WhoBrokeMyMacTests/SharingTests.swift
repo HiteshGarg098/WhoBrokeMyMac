@@ -96,3 +96,28 @@ private func owner(_ w: Neighbour.Window...) -> pid_t? { Neighbour.owner(of: w, 
     // A short window at the bottom isn't enough.
     #expect(!FullScreen.isOn(screen, [bar, (layer: 0, frame: CGRect(x: 0, y: 700, width: 1470, height: 256))]))
 }
+
+@MainActor @Test func aMacWithoutANotchLivesInTheMenuBar() {
+    _ = NSApplication.shared
+    let suite = "app.whobrokemymac.unit-test-no-notch", d = UserDefaults(suiteName: suite)!
+    d.removePersistentDomain(forName: suite); defer { d.removePersistentDomain(forName: suite) }
+    let s = Settings(store: d)
+    s.home = .both; s.opener = .shortcut
+    let c = NotchController(forceVirtual: true, settings: s, hasNotch: false)
+    c.panel.alphaValue = 0; c.panel.ignoresMouseEvents = true; c.model.pause(true); c.pointerForTests = false
+    defer { c.spot.hide(); c.go(.asleep); c.panel.orderOut(nil); c.pill.orderOut(nil) }
+    #expect(!s.hasNotch && s.livesIn == .menuBar && c.spot.isShown && s.notchOpens)
+    c.isFullScreen = { _ in false }; c.sight = Sight()
+    c.findNeighbour = { _, _ in Neighbour(name: "Atoll", pid: 7) }
+    c.lookAround(); c.lookAround()
+    #expect(c.model.sharingWith == nil, "nothing to share")
+    // The lid opens. The earlier choices are still there.
+    c.notchForTests = true; c.lookForNotch()
+    #expect(s.hasNotch && s.livesIn == .both && !s.notchOpens)
+    // It closes again, or WhoBrokeMyMac restarts with it closed.
+    c.notchForTests = false; c.lookForNotch()
+    #expect(s.hasNotch && Settings(store: d).hasNotch)
+    // The settings are moved to another Mac.
+    d.set("Macmini99,1", forKey: "notchedMac")
+    #expect(!Settings(store: d).hasNotch)
+}

@@ -498,7 +498,7 @@ private func hour(_ gb: [Double?], name: String = "a") -> History {
     #expect(s.opener == .both && s.notchOpens && s.activeShortcut == .standard)
     // Keys nobody uses, so the real app can stay open.
     s.shortcut = Shortcut(key: 105, modifiers: 0x1A00, label: "test")
-    let c = NotchController(forceVirtual: false, settings: s)
+    let c = NotchController(forceVirtual: false, settings: s, hasNotch: true)
     c.panel.alphaValue = 0; c.panel.ignoresMouseEvents = true; c.model.pause(true); c.pointerForTests = true
     defer { c.go(.asleep); c.panel.orderOut(nil); _ = HotKey.register(nil) }
     /// Whether pointing at the notch makes it peek.

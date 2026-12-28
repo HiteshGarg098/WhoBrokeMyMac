@@ -53,6 +53,13 @@ enum Opener: String, CaseIterable {
     }
 }
 
+/// Such as "Mac16,12". Settings can be copied to a new Mac, so what was seen on the old one mustn't count there.
+let macModel: String = {
+    var n = 0; sysctlbyname("hw.model", nil, &n, nil, 0)
+    var b = [UInt8](repeating: 0, count: n); sysctlbyname("hw.model", &b, &n, nil, 0)
+    return String(decoding: b.prefix { $0 != 0 }, as: UTF8.self)
+}()
+
 /// The only thing WhoBrokeMyMac saves.
 @MainActor @Observable
 final class Settings {
@@ -71,12 +78,16 @@ final class Settings {
     /// Another app already holds the shortcut.
     var shortcutIsTaken = false
     var home: Home { didSet { store.set(home.rawValue, forKey: "home"); onChange() } }
+    /// Whether a notch has ever been seen on this Mac. Remembered, because a closed MacBook hides its own.
+    var hasNotch: Bool { didSet { store.set(hasNotch ? macModel : nil, forKey: "notchedMac"); onChange() } }
+    /// Where it really lives. Without a notch that is the menu bar, whatever was chosen before.
+    var livesIn: Home { hasNotch ? home : .menuBar }
     /// Keeps the pill beside a real notch when an app fills the screen and the menu bar is hidden.
     var pillInFullScreen: Bool { didSet { store.set(pillInFullScreen, forKey: "pillInFullScreen"); onChange() } }
     var sharing: Sharing { didSet { store.set(sharing.rawValue, forKey: "sharing"); onChange() } }
     var opener: Opener { didSet { store.set(opener.rawValue, forKey: "opener"); onChange() } }
     /// Whether pointing at the notch or clicking it does anything. It always does if the shortcut can't work, so there is a way in.
-    var notchOpens: Bool { opener != .shortcut || shortcutIsTaken }
+    var notchOpens: Bool { !hasNotch || opener != .shortcut || shortcutIsTaken }
     /// Nil when the keys should be left to other apps.
     var activeShortcut: Shortcut? { opener == .notch ? nil : shortcut }
 
@@ -97,6 +108,7 @@ final class Settings {
         screen = store.string(forKey: "screen").flatMap(ScreenChoice.init) ?? .active
         // "inMenuBar" was used for a few hours on 27 December 2026.
         home = store.string(forKey: "home").flatMap(Home.init) ?? (store.bool(forKey: "inMenuBar") ? .menuBar : .notch)
+        hasNotch = store.string(forKey: "notchedMac") == macModel
         pillInFullScreen = store.object(forKey: "pillInFullScreen") as? Bool ?? false
         sharing = store.string(forKey: "sharing").flatMap(Sharing.init) ?? .ask
         opener = store.string(forKey: "opener").flatMap(Opener.init) ?? .both
@@ -161,28 +173,33 @@ struct SettingsView: View {
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
                 Picker("Show on", selection: $settings.screen) { ForEach(ScreenChoice.allCases, id: \.self) { Text($0.title) } }
-                Picker("Live in", selection: $settings.home) { ForEach(Home.allCases, id: \.self) { Text($0.title) } }
-                switch settings.home {
+                if settings.hasNotch { Picker("Live in", selection: $settings.home) { ForEach(Home.allCases, id: \.self) { Text($0.title) } } }
+                switch settings.livesIn {
+                case .menuBar where !settings.hasNotch: Text("Click the pill in the menu bar to open WhoBrokeMyMac, and right-click it for Settings and Quit. If the menu bar is full, the pill sits at the top centre of the screen.").foregroundStyle(.secondary)
                 case .notch: EmptyView()
                 case .menuBar: Text("Click the pill to open WhoBrokeMyMac, and right-click it for Settings and Quit. If the menu bar is full, it stays in the notch.").foregroundStyle(.secondary)
                 case .both: Text("Click the pill to open WhoBrokeMyMac, and right-click it for Settings and Quit. Alerts and the shortcut use the notch.").foregroundStyle(.secondary)
                 }
-                if settings.home != .menuBar {
+                if settings.livesIn != .menuBar {
                     Picker("If another app uses the notch", selection: $settings.sharing) { ForEach(Sharing.allCases, id: \.self) { Text($0.title) } }
                     if settings.sharing == .aside { Text("Goes back to the notch when that app quits. If the menu bar is full, it stays in the notch.").foregroundStyle(.secondary) }
                 }
-                if settings.home != .notch || settings.sharing == .aside {
+                if settings.hasNotch, settings.home != .notch || settings.sharing == .aside {
                     Toggle("Show the pill over full-screen apps", isOn: $settings.pillInFullScreen)
                     if !settings.pillInFullScreen { Text("In full screen it hides with the menu bar, like other menu bar icons.").foregroundStyle(.secondary) }
                 }
             }
             Section {
-                Picker("Open with", selection: $settings.opener) { ForEach(Opener.allCases, id: \.self) { Text($0.title) } }
+                if settings.hasNotch {
+                    Picker("Open with", selection: $settings.opener) { ForEach(Opener.allCases, id: \.self) { Text($0.title) } }
+                } else {
+                    Toggle("Open with a keyboard shortcut too", isOn: Binding(get: { settings.opener != .notch }, set: { settings.opener = $0 ? .both : .notch }))
+                }
                 if settings.opener != .notch { LabeledContent("Shortcut") { Recorder(settings: settings) } }
                 if settings.shortcutIsTaken {
-                    Text("Another app already uses \(settings.shortcut.label). Choose a different one." + (settings.opener == .shortcut ? " Until then, the notch still opens WhoBrokeMyMac." : "")).foregroundStyle(.red)
+                    Text("Another app already uses \(settings.shortcut.label). Choose a different one." + (settings.hasNotch && settings.opener == .shortcut ? " Until then, the notch still opens WhoBrokeMyMac." : "")).foregroundStyle(.red)
                 }
-            } header: { Text("Opening") } footer: { Text(settings.opener.detail + (settings.opener == .shortcut && settings.home != .notch ? " Clicking the pill always works." : "")).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            } header: { Text("Opening") } footer: { Text(!settings.hasNotch ? "Clicking the pill always works." : settings.opener.detail + (settings.opener == .shortcut && settings.home != .notch ? " Clicking the pill always works." : "")).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             Section {
                 Picker("When an app strains your Mac", selection: $settings.glowOnly) {
                     Text("Name it").tag(false)

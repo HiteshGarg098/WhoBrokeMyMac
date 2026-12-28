@@ -12,8 +12,8 @@ Every app is a little dot creature. The more of your Mac it uses, the taller its
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple)
 ![Apple silicon](https://img.shields.io/badge/Apple-silicon-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
-![Licence: MIT](https://img.shields.io/badge/licence-MIT-3DA639)
-![Status: early version](https://img.shields.io/badge/status-early%20version-E6A23C)
+![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-3DA639)
+![Status: beta](https://img.shields.io/badge/status-beta-E6A23C)
 
 <img src="docs/images/open.png" alt="The open panel: Google Chrome is using the most CPU, shown as a tall red column beside eight shorter ones" width="80%">
 
@@ -35,7 +35,7 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 - CPU, memory, GPU, energy, network and disk, for the whole Mac and for each app.
 - Hover over the notch for the top culprit. Click for everything.
 - Drag back through the last hour to see what was slowing your Mac earlier.
-- A small pill stands in on screens without a notch.
+- No notch? It lives in the menu bar as a small pill instead. A MacBook on an external screen gets a pill at the top centre.
 - Already have a notch app? It notices, and offers to move to a pill in the menu bar. The pill hides in full screen unless you choose otherwise.
 
 **Understand it**
@@ -72,12 +72,12 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 
 ## Status
 
-There's no ready-made download yet, so you build it yourself.
+**This is a beta, tested on one Mac so far:** an M5 MacBook Air with macOS 26.6. There's no ready-made download yet, so you build it yourself. If something looks wrong, please [report it](https://github.com/HiteshGarg098/WhoBrokeMyMac/issues/new/choose).
 
 | | |
 |---|---|
 | ✅ Built | Live readings, alerts, looking inside apps, quitting and stopping, the last hour, Keep awake, settings |
-| 🧪 Still to test | Other Macs than one M5 on macOS 26.6, a second screen, VoiceOver, the 20% battery cut-off on a battery that is really running down |
+| 🧪 Still to test | Other Macs, macOS 15, a Mac that really has no notch, a second screen, VoiceOver, the 20% battery cut-off on a battery that is really running down |
 | 🔜 Next | A signed download that opens without warnings |
 | 💭 Later | What drained the battery overnight, which port a process is using |
 
@@ -85,7 +85,7 @@ There's no ready-made download yet, so you build it yourself.
 
 ## Getting started
 
-You need a Mac with Apple silicon, macOS 15 or later, and Xcode.
+You need a Mac with Apple silicon, macOS 15 or later, and [Xcode](https://apps.apple.com/app/xcode/id497799835), which is free. Open Xcode once so it can finish installing, then run this in Terminal:
 
 ```bash
 git clone https://github.com/HiteshGarg098/WhoBrokeMyMac.git
@@ -94,7 +94,9 @@ scripts/build-app.sh
 open build/WhoBrokeMyMac.app
 ```
 
-Hover over the notch to peek. Click it, or press **Control-Option-W**, to open it. Right-click it for Settings and Quit. If you use the menu bar pill, click it to open the app or right-click it for the same menu. In Settings you can choose the notch, the shortcut or both.
+To keep it, drag `build/WhoBrokeMyMac.app` to Applications. To update, quit it, run `git pull` and `scripts/build-app.sh`, and replace the old copy. To remove it, quit it and drag it to the Bin.
+
+Hover over the notch to peek. Click it, or press **Control-Option-W**, to open it. Right-click it for Settings and Quit. If your Mac has no notch, or you chose the menu bar pill, click it to open the app or right-click it for the same menu. In Settings you can choose the notch, the shortcut or both.
 
 <details>
 <summary>Keyboard shortcuts</summary>
@@ -169,6 +171,6 @@ It takes a reading every 5 seconds while asleep and every second while open, off
 
 ## Licence
 
-[MIT](LICENSE).
+[GPL-3.0](LICENSE). You can use, change and share it. If you share a changed version, you must share its code under the same licence.
 
 Mac and macOS are trademarks of Apple Inc. WhoBrokeMyMac isn't affiliated with Apple or with the other companies named here.

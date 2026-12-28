@@ -50,6 +50,8 @@ final class NotchController {
     let settings: Settings
     let settingsWindow = SettingsWindow()
     private let forceVirtual: Bool
+    /// Stands in for the real screens in tests. A drawn pill alone means a screen without a notch, on a Mac that has one.
+    var notchForTests: Bool?
     private var pending: Task<Void, Never>?
     private var shrink: Task<Void, Never>?
     private var outside: Any?
@@ -74,7 +76,8 @@ final class NotchController {
     /// Asked at most once each time WhoBrokeMyMac runs.
     private var hasAsked = false
 
-    init(forceVirtual: Bool, settings: Settings) {
+    init(forceVirtual: Bool, settings: Settings, hasNotch: Bool? = nil) {
+        notchForTests = hasNotch ?? (forceVirtual ? true : nil)
         self.forceVirtual = forceVirtual
         self.settings = settings
         model = AppModel(layout: settings.screen.screen.map { NotchLayout($0, forceVirtual: forceVirtual) } ?? .noScreen, settings: settings)
@@ -99,6 +102,7 @@ final class NotchController {
         }
         model.onDone = { [weak self] in self?.go(.asleep) }
         model.awake.onChange = { [weak self] in self?.applyAwake() }
+        lookForNotch()
         settings.onChange = { [weak self] in self?.applySettings() }
         applySettings()
         model.onSurface = { [weak self] in self?.surface() }
@@ -109,7 +113,7 @@ final class NotchController {
 
         let nc = NotificationCenter.default, ws = NSWorkspace.shared.notificationCenter
         nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.followScreen() }
+            MainActor.assumeIsolated { self?.lookForNotch(); self?.followScreen() }
         }
         for (name, paused) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
             ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.see(asleep: paused) } }
@@ -263,6 +267,11 @@ final class NotchController {
         }
     }
 
+    /// Only ever turns on: plugging in a screen or closing the lid doesn't take a MacBook's notch away.
+    func lookForNotch() {
+        if !settings.hasNotch, notchForTests ?? NSScreen.screens.contains(where: { $0.safeAreaInsets.top > 0 }) { settings.hasNotch = true }
+    }
+
     /// Looks for another app in the same notch.
     func lookAround() {
         guard model.state == .asleep, !sight.isBlocked, let s = settings.screen.screen else { return }
@@ -276,12 +285,12 @@ final class NotchController {
     }
 
     /// Living only in the menu bar, by choice or because another app has the notch.
-    private var isAway: Bool { settings.home == .menuBar || neighbour != nil && settings.sharing == .aside }
+    private var isAway: Bool { settings.livesIn == .menuBar || neighbour != nil && settings.sharing == .aside }
 
     private func share() {
-        if isAway || settings.home == .both { spot.show() } else { spot.hide(); lastPill = nil }
+        if isAway || settings.livesIn == .both { spot.show() } else { spot.hide(); lastPill = nil }
         followScreen()
-        guard let neighbour, settings.home != .menuBar, settings.sharing == .ask, !hasAsked, model.state == .asleep else { return }
+        guard let neighbour, settings.livesIn != .menuBar, settings.sharing == .ask, !hasAsked, model.state == .asleep else { return }
         hasAsked = true
         model.sharingWith = neighbour.name
         panel.orderFrontRegardless()
@@ -299,7 +308,7 @@ final class NotchController {
         now.wing = model.layout.wing
         paintSpot()
         let away = pillFrame(beside: now).map { now.moved(to: $0) }
-        if settings.home == .both, !isAway, let away {
+        if settings.livesIn == .both, !isAway, let away {
             behave(pill, away, isOpen: false)
             if pill.frame != away.notch { pill.setFrame(away.notch, display: true) }
             show(pill, !isHidden(away))

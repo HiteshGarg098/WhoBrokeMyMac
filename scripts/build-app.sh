@@ -17,7 +17,7 @@ swift build -c release --product WhoBrokeMyMacApp "$@"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release "$@" --show-bin-path)/WhoBrokeMyMacApp" "$APP/Contents/MacOS/WhoBrokeMyMac"
-cp -R Resources/Fonts Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp -R Resources/Fonts Resources/AppIcon.icns LICENSE "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

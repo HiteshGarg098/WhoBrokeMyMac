@@ -232,7 +232,7 @@ Tested on 26 December 2026 on an M5 Mac with 16 GB of memory and macOS 26.6, wit
 
 - **Native Swift:** SwiftUI for controls and text, AppKit for the notch window, a small image for the dot display: each dot is one pixel, enlarged by the window server under a black sheet with round holes. This needs no Metal.
 - **Supported Macs:** Apple silicon, macOS 15 or later. Only macOS 26.6 has been tested so far.
-- **Screens:** uses the real notch where there is one, and a virtual black pill at the top centre elsewhere. It appears on the active screen by default.
+- **Screens:** uses the real notch where there is one, and a virtual black pill at the top centre of other screens. A Mac that has never shown a notch uses the menu bar pill, and Settings leaves out the notch choices. It appears on the active screen by default.
 - **Parts:** sampler → app grouping → culprit engine → one-hour memory buffer → interface. The first four have no interface code, so they can be tested alone.
 - **Sampling:** every 5 seconds asleep and every second when open. Network refreshes every 5 seconds when open and every 30 seconds asleep, because it costs the most.
 - **Unseen alerts:** readings pause while the screen is asleep or the Mac is locked, and resume only when both have ended, so no alert is spent where nobody can see it.
@@ -265,7 +265,7 @@ Keep awake has one setting: keep the screen on too. It is off by default.
 
 ## 9. Distribution
 
-- Public GitHub repository, MIT licence.
+- Public GitHub repository, GPL-3.0 licence.
 - Building from source needs no paid account.
 - A download that opens without security warnings needs Apple notarization, which requires the $99/year Developer Program. This can wait until the first public release.
 - **Name:** WhoBrokeMyMac, chosen on 27 December 2026. It was Pulse, which several Mac system monitors already use, and then Loadlings, which needed explaining. App stores, Homebrew, GitHub and domain records showed no conflict. It contains Apple's trademark "Mac", so Apple's naming guidelines and a trademark search need checking before a public release.
@@ -306,6 +306,6 @@ M0 comes first because the look is the main bet, and it is cheapest to change be
 Confirmed on 26 December 2026:
 
 1. Apple silicon only, macOS 15 or later
-2. MIT licence
+2. GPL-3.0 licence (changed from MIT on 28 December 2026, before the code was public)
 3. No admin helper, so system processes appear as one "macOS" group
 4. No sound

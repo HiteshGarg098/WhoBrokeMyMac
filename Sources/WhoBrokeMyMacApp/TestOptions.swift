@@ -3,6 +3,8 @@ import AppKit
 
 /// Launch options for development. Only `scripts/build-app.sh --testing` includes them, never the app people use:
 ///   --virtual-notch   draw the pill even on a Mac with a notch
+///   --no-notch        behave as on a Mac that has never had a notch
+///   --no-notch-test DIR  check that, then pretend a notch appears, saving pictures. Needs --no-notch
 ///   --log             print each state change
 ///   --cost            measure the app's own processor use, asleep and open, then quit
 ///   --check-login     turn "open at login" on, then back to how it was, and report what macOS said
@@ -19,11 +21,11 @@ enum TestOptions {
         // A test must not change the person's own settings.
         let suite = "app.whobrokemymac.self-test"
         UserDefaults.standard.removePersistentDomain(forName: suite)
-        let notch = NotchController(forceVirtual: args.contains("--virtual-notch"), settings: Settings(store: UserDefaults(suiteName: suite)!))
+        let notch = NotchController(forceVirtual: args.contains("--virtual-notch") || args.contains("--no-notch"), settings: Settings(store: UserDefaults(suiteName: suite)!), hasNotch: args.contains("--no-notch") ? false : nil)
         // Someone's real Claude sessions must not interrupt a test.
         notch.settings.tellsAboutClaude = false
         // Another notch app must not interrupt the other tests. Opened by hand, this copy behaves like the real one.
-        let tests = ["--self-test", "--demo", "--show", "--cost", "--check-login", "--menu-test"]
+        let tests = ["--self-test", "--demo", "--show", "--cost", "--check-login", "--menu-test", "--no-notch-test"]
         if args.contains(where: tests.contains) { notch.findNeighbour = { _, _ in nil } }
         let start = Date()
         if args.contains("--log") {
@@ -48,6 +50,10 @@ enum TestOptions {
         if let i = args.firstIndex(of: "--share-test"), i + 1 < args.count {
             let dir = URL(fileURLWithPath: args[i + 1])
             Task { await ShareTest.run(notch, into: dir); NSApp.terminate(nil) }
+        }
+        if let i = args.firstIndex(of: "--no-notch-test"), i + 1 < args.count {
+            let dir = URL(fileURLWithPath: args[i + 1])
+            Task { await NoNotchTest.run(notch, into: dir); NSApp.terminate(nil) }
         }
         if args.contains("--cost") { Task { await SelfTest.cost(notch); NSApp.terminate(nil) } }
         if let i = args.firstIndex(of: "--self-test"), i + 1 < args.count {
