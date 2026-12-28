@@ -25,7 +25,7 @@ Every app is a little dot creature. The more of your Mac it uses, the taller its
 
 ## Why
 
-The fan spins up, everything stutters, and Activity Monitor offers you a table of hundreds of processes with names like `mds_stores`.
+The fan spins up, everything stutters, and Activity Monitor offers you a table of hundreds of processes with names like `Google Chrome Helper (Renderer)`.
 
 WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, and what happens if you stop it. The rest of the time it looks like an ordinary notch.
 
@@ -91,7 +91,7 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 | 🔜 Next | A signed download that opens without warnings |
 | 💭 Later | What drained the battery overnight, which port a process is using |
 
-**Known gaps:** energy figures are macOS's own estimates, so they are shown but never trigger an alert. It can't tell when you're sharing your screen, so an alert could appear during a call. GPU readings and app grouping rely on undocumented parts of macOS, and Claude Code messages on an undocumented file, so an update could break them.
+**Known gaps:** some of macOS's own processes are private, so they are grouped together as macOS and not named one by one. Energy figures are macOS's own estimates, so they are shown but never trigger an alert. It can't tell when you're sharing your screen, so an alert could appear during a call. GPU readings and app grouping rely on undocumented parts of macOS, and Claude Code messages on an undocumented file, so an update could break them.
 
 ## Getting started
 
