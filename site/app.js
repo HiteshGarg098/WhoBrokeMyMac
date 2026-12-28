@@ -80,3 +80,19 @@ document.querySelector('[data-range]').oninput=e=>page.vals.drag(e);
 page.start();
 const film=document.querySelector('#player video'),play=document.querySelector('[data-play]');
 play.onclick=()=>{play.hidden=true;film.controls=true;film.play();film.focus()};
+
+// The bar drops in once the first download button has scrolled away, and marks the section being read.
+{
+  const bar = document.querySelector('.stick'), first = document.querySelector('.pitch a');
+  const links = [...bar.querySelectorAll('.s-links a')];
+  const sections = links.map(a => document.querySelector(a.hash));
+  const update = () => {
+    bar.classList.toggle('on', first.getBoundingClientRect().bottom < 0);
+    let here = -1;
+    sections.forEach((s, i) => { const r = s.getBoundingClientRect(); if (r.top < innerHeight * .4 && r.bottom > innerHeight * .4) here = i; });
+    links.forEach((a, i) => i === here ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+  };
+  addEventListener('scroll', update, { passive: true });
+  addEventListener('resize', update);
+  update();
+}
