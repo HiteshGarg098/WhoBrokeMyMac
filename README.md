@@ -66,13 +66,13 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 
 - **No network requests, no account, no analytics.**
 - **Nothing about your usage is saved.** The last hour is held in memory and gone when the app closes. Only your settings are kept.
-- **No admin password.** macOS keeps some processes private, so those appear together as "macOS" with their use estimated.
+- **No admin access.** macOS keeps some processes private, so those appear together as "macOS" with their use estimated.
 - **Process arguments can hold secrets,** so only the parts it recognises are shown, and it never reads their environment.
 - **For Claude Code** it reads each open session's status and folder, never the conversation. Messages about them are off until you turn them on in Settings.
 
 ## Status
 
-**This is a beta, tested on one Mac so far:** an M5 MacBook Air with macOS 26.6. There's no ready-made download yet, so you build it yourself. If something looks wrong, please [report it](https://github.com/HiteshGarg098/WhoBrokeMyMac/issues/new/choose).
+**This is a beta, tested on one Mac so far:** an M5 MacBook Air with macOS 26.6. If something looks wrong, please [report it](https://github.com/HiteshGarg098/WhoBrokeMyMac/issues/new/choose).
 
 | | |
 |---|---|
@@ -85,16 +85,25 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 
 ## Getting started
 
-You need a Mac with Apple silicon, macOS 15 or later, and [Xcode](https://apps.apple.com/app/xcode/id497799835), which is free. Open Xcode once so it can finish installing, then run this in Terminal:
+You need a Mac with Apple silicon and macOS 15 or later.
 
-```bash
-git clone https://github.com/HiteshGarg098/WhoBrokeMyMac.git
-cd WhoBrokeMyMac
-scripts/build-app.sh
-open build/WhoBrokeMyMac.app
-```
+1. Download **WhoBrokeMyMac.dmg** from the [releases page](https://github.com/HiteshGarg098/WhoBrokeMyMac/releases) and open it.
+2. Drag **WhoBrokeMyMac** onto **Applications**.
+3. Allow it once, as below.
 
-To keep it, drag `build/WhoBrokeMyMac.app` to Applications. To update, quit it, run `git pull` and `scripts/build-app.sh`, and replace the old copy. To remove it, quit it and drag it to the Bin.
+### Opening it the first time
+
+macOS will block it, because we haven't joined Apple's paid Developer Program yet, so Apple hasn't checked this beta. If you trust it:
+
+1. Open WhoBrokeMyMac from Applications. When macOS stops it, click **Done**.
+2. In the installer window, double-click **Privacy & Security**, then scroll down. You can also find it in System Settings.
+3. Click **Open Anyway** beside WhoBrokeMyMac, and confirm. macOS may ask for your password.
+
+The notch then opens to say **You're all set**. If you'd rather not allow it, you can read the code and [build it yourself](#build-it-yourself).
+
+To update, quit WhoBrokeMyMac, download the new version and drag it across again. macOS may ask you to allow it again. To remove it, quit it and drag it to the Bin.
+
+### Using it
 
 Hover over the notch to peek. Click it, or press **Control-Option-W**, to open it. Right-click it for Settings and Quit. If your Mac has no notch, or you chose the menu bar pill, click it to open the app or right-click it for the same menu. In Settings you can choose the notch, the shortcut or both.
 
@@ -113,6 +122,19 @@ Hover over the notch to peek. Click it, or press **Control-Option-W**, to open i
 | Command-Delete | Quit the app or stop the process |
 
 </details>
+
+### Build it yourself
+
+You also need [Xcode](https://apps.apple.com/app/xcode/id497799835), which is free. Open it once so it can finish installing, then run this in Terminal:
+
+```bash
+git clone https://github.com/HiteshGarg098/WhoBrokeMyMac.git
+cd WhoBrokeMyMac
+scripts/build-app.sh
+open build/WhoBrokeMyMac.app
+```
+
+To keep it, drag `build/WhoBrokeMyMac.app` to Applications. To update, quit it, run `git pull` and `scripts/build-app.sh`, and replace the old copy.
 
 ### In the terminal
 

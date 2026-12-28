@@ -85,6 +85,8 @@ final class Settings {
     /// Keeps the pill beside a real notch when an app fills the screen and the menu bar is hidden.
     var pillInFullScreen: Bool { didSet { store.set(pillInFullScreen, forKey: "pillInFullScreen"); onChange() } }
     var sharing: Sharing { didSet { store.set(sharing.rawValue, forKey: "sharing"); onChange() } }
+    /// The welcome has been seen, or wasn't needed.
+    var hasWelcomed: Bool { didSet { store.set(hasWelcomed, forKey: "hasWelcomed") } }
     var opener: Opener { didSet { store.set(opener.rawValue, forKey: "opener"); onChange() } }
     /// Whether pointing at the notch or clicking it does anything. It always does if the shortcut can't work, so there is a way in.
     var notchOpens: Bool { !hasNotch || opener != .shortcut || shortcutIsTaken }
@@ -111,6 +113,7 @@ final class Settings {
         hasNotch = store.string(forKey: "notchedMac") == macModel
         pillInFullScreen = store.object(forKey: "pillInFullScreen") as? Bool ?? false
         sharing = store.string(forKey: "sharing").flatMap(Sharing.init) ?? .ask
+        hasWelcomed = store.bool(forKey: "hasWelcomed")
         opener = store.string(forKey: "opener").flatMap(Opener.init) ?? .both
         shortcut = store.data(forKey: "shortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? .standard
     }

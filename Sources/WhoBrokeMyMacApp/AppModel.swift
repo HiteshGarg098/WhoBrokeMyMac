@@ -72,7 +72,7 @@ final class AppModel {
     }
     /// Something worth a moment in the notch that isn't a problem.
     /// `app` is what opening the notch should then show.
-    struct Notice: Equatable { var title: String, detail: String, actor: String, app: String? = nil }
+    struct Notice: Equatable { var title: String, detail: String, actor: String, app: String? = nil, seconds = 5.0 }
     /// What came back when an app closed. `freed` is measured a few seconds later.
     struct Gain: Equatable { var app: AppIdentity, used: Double, before: Double, at: Double, freed: Double? = nil }
     struct Burst: Equatable { var id: String, at: Date }

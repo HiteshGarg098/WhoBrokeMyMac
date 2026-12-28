@@ -1,5 +1,7 @@
 # Development
 
+`scripts/make-dmg.sh` makes `build/WhoBrokeMyMac.dmg`, the installer people download. Finder opens a window for a few seconds to arrange it, and macOS may ask to let Terminal control Finder.
+
 If `swift` can't find what it needs, prefix it with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. `scripts/build-app.sh` finds Xcode by itself.
 
 ## Unit tests
@@ -23,6 +25,8 @@ The test opens the real window, checks each state and saves pictures to the fold
 Quit WhoBrokeMyMac first and leave the Mac alone while it runs, because a click or hover can spoil a check.
 
 `scripts/check-windows.sh FOLDER` runs both, the notch-sharing test below, and a pretend Mac without a notch, in one go.
+
+`build/testing/WhoBrokeMyMac.app/Contents/MacOS/WhoBrokeMyMac --welcome-test FOLDER` shows the first-launch welcome with its sound. Add `--no-notch` for the menu bar version.
 
 To check only quitting, add `--quit-test` after the folder. That runs behind the desktop picture, so you can carry on using the Mac. Add `--still` as well to see it with Reduce Motion.
 

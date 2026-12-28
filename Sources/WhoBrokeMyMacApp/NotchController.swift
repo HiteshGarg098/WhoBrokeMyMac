@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WhoBrokeMyMacCore
 
 final class NotchPanel: NSPanel {
     var acceptsKeys = false
@@ -237,7 +238,45 @@ final class NotchController {
         // The glow still turns red, so nothing is hidden.
         guard model.state == .asleep, !settings.glowOnly, !isFullScreen(model.layout.screen) else { return }
         go(.surfacing)
-        after(5) { $0.pointerInside && $0.settings.notchOpens ? $0.go(.peek) : $0.go(.asleep) }
+        after(model.notice?.seconds ?? 5) { $0.pointerInside && $0.settings.notchOpens ? $0.go(.peek) : $0.go(.asleep) }
+    }
+
+    // MARK: The first launch
+
+    /// Replaced in tests. Silent if macOS's own interface sounds are turned off.
+    var playWelcome: () -> Void = {
+        if UserDefaults.standard.object(forKey: "com.apple.sound.uiaudio.enabled") as? Bool ?? true { NSSound(named: "Glass")?.play() }
+    }
+    private var welcoming: Task<Void, Never>?
+
+    /// Says hello once. There is no window or Dock icon, so a new person could think nothing happened.
+    func welcome() {
+        welcoming = Task { [weak self] in
+            // The pill needs a moment to find its place in the menu bar.
+            var pause = 1.5
+            while !Task.isCancelled, self?.settings.hasWelcomed == false {
+                try? await Task.sleep(for: .seconds(pause))
+                self?.tryWelcome()
+                pause = 5
+            }
+        }
+    }
+
+    /// Waits for a moment when someone can see it. Anyone who has opened the panel, or chose to see no messages, doesn't need it.
+    func tryWelcome() {
+        guard !settings.hasWelcomed else { return }
+        if model.state == .open || settings.glowOnly { settings.hasWelcomed = true; return }
+        guard model.state == .asleep, !sight.isBlocked, !isFullScreen(model.layout.screen) else { return }
+        let hello = AppModel.Notice(title: "You're all set", detail: greeting, actor: Guide.ownID, seconds: 10)
+        model.tell(hello)
+        guard model.state == .surfacing, model.notice == hello else { return }
+        settings.hasWelcomed = true
+        playWelcome()
+    }
+
+    var greeting: String {
+        if model.layout.isAside { return "Click me to see what's slowing your Mac." }
+        return settings.notchOpens ? "I live up here. Point to peek, click to open." : "I live up here. Press \(settings.shortcut.label) to open me."
     }
 
     /// A click on the closed notch or on the pill. The pill, an alert and a peek can always be clicked.

@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #else
         Settings.moveIn(to: .standard)
         notch = NotchController(forceVirtual: false, settings: Settings())
+        notch.welcome()
         #endif
         // Opening the app makes it the one in front. Hand that straight back, so typing isn't interrupted.
         NSApp.hide(nil)
