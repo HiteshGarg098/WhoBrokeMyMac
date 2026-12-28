@@ -46,7 +46,7 @@ NSColor.black.setFill()
 NSBezierPath(roundedRect: NSRect(x: 32, y: 284, width: 566, height: 262), xRadius: 26, yRadius: 26).fill()
 text("The first time you open it, macOS will block it", 58, 304, 19, lit, bold: .bold)
 text("We haven’t joined Apple’s paid Developer Program yet, so Apple hasn’t", 58, 334, 14, dim, strong: lit)
-text("checked this beta. If you trust it, allow it once:", 58, 353, 14, dim, strong: lit)
+text("checked this app. If you trust it, allow it once:", 58, 353, 14, dim, strong: lit)
 for (i, step) in ["Dragged it across? Double-click *Applications* above and open\nWhoBrokeMyMac. When macOS stops it, click *Done*.",
                   "Double-click *Privacy & Security* on the right, then scroll down.",
                   "Click *Open Anyway* beside WhoBrokeMyMac, and confirm."].enumerated() {
