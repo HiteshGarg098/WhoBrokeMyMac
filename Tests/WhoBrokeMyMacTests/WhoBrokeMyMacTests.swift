@@ -368,14 +368,15 @@ private func hour(_ gb: [Double?], name: String = "a") -> History {
     var system = GrowthWatch(); #expect(system.update(hour(climb, name: "macOS"), at: 3600) == nil)
 }
 @Test func otherMemoryChangesAreNotGrowth() {
+    func minutes(_ level: (Int) -> Double?) -> [Double?] { (0..<61).map(level) }
     func found(_ gb: [Double?]) -> Growth? { var w = GrowthWatch(); return w.update(hour(gb), at: 3600) }
-    #expect(found((0..<61).map { $0 < 40 ? 1 : 5 }) == nil, "one jump")
-    #expect(found((0..<61).map { 1 + min(3, Double($0) / 10) }) == nil, "it has levelled off")
-    #expect(found((0..<61).map { 3 + 1.5 * sin(Double($0) / 4) }) == nil, "up and down")
-    #expect(found((0..<61).map { 1 + Double($0) / 100 }) == nil, "too little")
-    #expect(found((0..<61).map { $0 < 41 ? nil : 1 + Double($0 - 41) / 4 }) == nil, "only 20 minutes")
-    #expect(found((0..<61).map { (38...50).contains($0) ? nil : 1 + Double($0) / 10 }) == nil, "a gap")
-    #expect(found((0..<61).map { $0 < 28 ? 2 : 2 + Double($0 - 28) / 10 })?.minutes ?? 0 >= 30, "flat, then climbing")
+    #expect(found(minutes { $0 < 40 ? 1 : 5 }) == nil, "one jump")
+    #expect(found(minutes { 1 + min(3, Double($0) / 10) }) == nil, "it has levelled off")
+    #expect(found(minutes { 3 + 1.5 * sin(Double($0) / 4) }) == nil, "up and down")
+    #expect(found(minutes { 1 + Double($0) / 100 }) == nil, "too little")
+    #expect(found(minutes { $0 < 41 ? nil : 1 + Double($0 - 41) / 4 }) == nil, "only 20 minutes")
+    #expect(found(minutes { (38...50).contains($0) ? nil : 1 + Double($0) / 10 }) == nil, "a gap")
+    #expect(found(minutes { $0 < 28 ? 2 : 2 + Double($0 - 28) / 10 })?.minutes ?? 0 >= 30, "flat, then climbing")
 }
 @Test func phonesTakeTheBlameTogether() {
     func s(_ list: [(String, Double)]) -> Snapshot {
