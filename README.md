@@ -15,7 +15,6 @@ Every app is a little dot creature. The more of your Mac it uses, the taller its
 ![Apple silicon](https://img.shields.io/badge/Apple-silicon-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
 ![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-3DA639)
-![Status: beta](https://img.shields.io/badge/status-beta-E6A23C)
 
 <img src="docs/images/demo.gif" alt="The notch names Tab Hoarder as using the most CPU, opens to show every app as a dot creature, then warns before quitting it. The creature bursts into dots." width="80%">
 
@@ -82,7 +81,7 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 
 ## Status
 
-**This is a beta, tested on one Mac so far:** an M5 MacBook Air with macOS 26.6. If something looks wrong, please [report it](https://github.com/HiteshGarg098/WhoBrokeMyMac/issues/new/choose).
+**Tested on one Mac so far:** an M5 MacBook Air with macOS 26.6. If something looks wrong, please [report it](https://github.com/HiteshGarg098/WhoBrokeMyMac/issues/new/choose).
 
 | | |
 |---|---|
@@ -103,7 +102,7 @@ You need a Mac with Apple silicon and macOS 15 or later.
 
 ### Opening it the first time
 
-macOS will block it, because we haven't joined Apple's paid Developer Program yet, so Apple hasn't checked this beta. If you trust it:
+macOS will block it, because we haven't joined Apple's paid Developer Program yet, so Apple hasn't checked this app. If you trust it:
 
 1. Open WhoBrokeMyMac from Applications. When macOS stops it, click **Done**.
 2. In the installer window, double-click **Privacy & Security**, then scroll down. You can also find it in System Settings.
