@@ -38,17 +38,20 @@ import Testing
 
 /// A restart must wait for the old copy to end, then open exactly the same app, whatever its folder is called.
 @Test func restartOpensTheAppOnceTheOldCopyHasGone() async throws {
-    let old = Process(); old.executableURL = URL(fileURLWithPath: "/bin/sleep"); old.arguments = ["1"]
+    let old = Process(); old.executableURL = URL(fileURLWithPath: "/bin/sleep"); old.arguments = ["30"]
     try old.run()
+    defer { old.terminate() }
     let path = "/tmp/It's \"mine\" $(x)/WhoBrokeMyMac.app", out = Pipe()
     let p = Relaunch.helper(waitingFor: old.processIdentifier, app: path, open: "/bin/echo")
     p.standardOutput = out
     try p.run()
     try await Task.sleep(for: .milliseconds(400))
     #expect(p.isRunning && old.isRunning)
+    // Ended from here, not by a timer, so a slow Mac can't get the order wrong.
+    old.terminate(); old.waitUntilExit()
     // echo takes the -n for itself.
     let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    #expect(!old.isRunning && said == path)
+    #expect(said == path)
 }
 
 @MainActor @Test func keepAwakeEndsWithTheBattery() {

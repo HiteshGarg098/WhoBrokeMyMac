@@ -279,14 +279,14 @@ func stillNamesTheScriptAfterOptions(arguments: [String], script: String) {
 }
 
 /// The started program only lingers until its parent asks about it, and this parent never does.
-@Test func aFinishedProcessIsNotRunningEvenIfItsParentHasNotNoticed() throws {
+@Test func aFinishedProcessIsNotRunningEvenIfItsParentHasNotNoticed() async throws {
     let p = Process(), out = Pipe()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/perl"); p.arguments = ["-e", "$|=1; $p=fork; if(!$p){sleep 1; exit} print \"$p\\n\"; sleep 30"]
     p.standardOutput = out; try p.run(); defer { p.terminate() }
     let text = String(decoding: out.fileHandleForReading.availableData, as: UTF8.self)
     let pid = try #require(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))), key = try #require(ProcessControl.key(pid))
     #expect(ProcessControl.isRunning(key))
-    usleep(2_000_000)
+    try await Task.sleep(for: .seconds(2))
     // It is still on macOS's list, with the same identity.
     #expect(ProcessControl.key(pid) == key && !ProcessControl.isRunning(key) && !ProcessControl.stop(key, force: true))
 }
