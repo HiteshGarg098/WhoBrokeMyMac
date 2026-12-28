@@ -3,3 +3,6 @@
 build/
 # Launch films are too big for git.
 launch/**/*.mp4
+# Made while rendering a film.
+launch/music.wav
+launch/prof-*/

@@ -109,15 +109,15 @@ struct OpenView: View {
         let sum = max(model.columns.reduce(0) { $0 + $1.value }, .leastNonzeroMagnitude)
         if model.drill != nil || model.isRestPage {
             // This app first and bright, then everything else in use, dimly.
-            let r = model.resource, scale = Double(d.columns) / model.capacity, mine = model.shownUsage[r], hot = model.drill != nil && model.culprit?.app.id == model.drill?.id && model.culprit?.resource == r
-            let own = mine * scale >= 0.02 ? max(1, Int((mine * scale).rounded())) : 0
-            for x in 0..<min(d.columns, max(own, Int((model.total[r] * scale).rounded()))) { for y in 0..<d.rows { d.set(x, y, x >= own ? Lamp.dim : hot ? Lamp.red : Lamp.lit) } }
+            let r = model.resource, mine = AppModel.fill(model.shownUsage[r], of: model.capacity) * Double(d.columns), hot = model.drill != nil && model.culprit?.app.id == model.drill?.id && model.culprit?.resource == r
+            let own = mine >= 0.02 ? max(1, Int(mine.rounded())) : 0
+            for x in 0..<min(d.columns, max(own, Int((AppModel.fill(model.total[r], of: model.capacity) * Double(d.columns)).rounded()))) { for y in 0..<d.rows { d.set(x, y, x >= own ? Lamp.dim : hot ? Lamp.red : Lamp.lit) } }
             return
         }
         for (n, c) in model.columns.sorted(by: { $0.value > $1.value }).enumerated() {
-            let from = Int((run / model.capacity * Double(d.columns)).rounded())
+            let from = Int((AppModel.fill(run, of: model.capacity) * Double(d.columns)).rounded())
             run += c.value * min(1, model.total[model.resource] / sum)
-            let to = Int((run / model.capacity * Double(d.columns)).rounded())
+            let to = Int((AppModel.fill(run, of: model.capacity) * Double(d.columns)).rounded())
             let color = c.isHot ? Lamp.red : n % 2 == 0 ? Lamp.lit : Lamp.alt
             for x in from..<max(from, to) { for y in 0..<d.rows { d.set(x, y, color) } }
         }
@@ -495,7 +495,7 @@ struct TimelineStrip: View {
         let n = History.length, edge = (d.columns - n * 2 + 1) / 2, now = model.now
         for i in 0..<n {
             let ago = n - 1 - i, x = edge + i * 2, here = ago == model.back, m = model.history.moment(minutesAgo: ago, at: now)
-            let full = min(1, (m?.total[model.resource] ?? 0) / model.capacity), h = m == nil ? 0 : max(1, Int((full * Double(d.rows)).rounded()))
+            let full = AppModel.fill(m?.total[model.resource] ?? 0, of: model.capacity), h = m == nil ? 0 : max(1, Int((full * Double(d.rows)).rounded()))
             let hot = m?.culprit?.resource == model.resource
             for y in 0..<d.rows { d.set(x, y, d.rows - y <= h ? (hot ? Lamp.red : here ? Lamp.lit : Lamp.mid) : here ? Lamp.dim : Lamp.off) }
         }

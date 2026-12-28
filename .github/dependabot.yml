@@ -1,0 +1,7 @@
+# Offers updates to the pinned build steps once a month. The app itself uses no third-party libraries.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

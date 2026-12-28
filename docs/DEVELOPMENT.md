@@ -14,17 +14,17 @@ swift test
 
 ```bash
 scripts/build-app.sh --testing
-scripts/self-test.sh /tmp/whobrokemymac
-scripts/self-test.sh /tmp/whobrokemymac --virtual-notch
+scripts/self-test.sh "$TMPDIR/whobrokemymac"
+scripts/self-test.sh "$TMPDIR/whobrokemymac" --virtual-notch
 ```
 
 `--testing` builds a separate copy in `build/testing` with extra options that the normal app leaves out.
 
-The test opens the real window, checks each state and saves pictures to the folder you name. The second run tests the pill. It makes three small throwaway apps there to practise quitting on, one of which briefly shows a save question, and touches no other app.
+The test opens the real window, checks each state and saves pictures to the folder you name. The second run tests the pill. It makes four small throwaway apps there to practise quitting on, one of which briefly shows a save question, and touches no other app.
 
 Quit WhoBrokeMyMac first and leave the Mac alone while it runs, because a click or hover can spoil a check.
 
-`scripts/check-windows.sh FOLDER` runs both, the notch-sharing test below, and a pretend Mac without a notch, in one go.
+`scripts/check-windows.sh FOLDER` runs both, the notch-sharing and swipe tests below, and a pretend Mac without a notch, in one go.
 
 `build/testing/WhoBrokeMyMac.app/Contents/MacOS/WhoBrokeMyMac --welcome-test FOLDER` shows the first-launch welcome with its sound. Add `--no-notch` for the menu bar version.
 

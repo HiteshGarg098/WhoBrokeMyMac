@@ -171,25 +171,36 @@ public enum Guide {
 
     /// Programs that run someone else's script. The script and its folder say far more than "node" does.
     private static func runtime(_ d: LaunchDetails, _ name: String) -> Introduction? {
-        let lower = name.lowercased()
-        let kind = ["node", "bun", "deno", "python", "ruby", "java", "php", "perl"].first { lower == $0 || (lower.hasPrefix($0) && lower.dropFirst($0.count).allSatisfy { $0.isNumber || $0 == "." }) }
-        guard let kind else { return nil }
+        guard let kind = runtimeKind(name) else { return nil }
         let place = folderName(d.folder).map { " in \($0)" } ?? ""
-        let what = script(d.arguments).map { "I'm running \($0)\(place)." } ?? "I'm running a \(kind.capitalized) program\(place)."
+        let what = script(d.arguments, kind: kind).map { "I'm running \($0)\(place)." } ?? "I'm running a \(kind.capitalized) program\(place)."
         return Introduction(title: kind, scene: ["python", "ruby", "perl"].contains(kind) ? .plot : .type, says: what,
                             busyWhen: "The program is working, or caught in a loop", ifStopped: "that program ends, and anything it hasn't saved is lost.")
     }
 
+    /// "python" for "python3.12".
+    private static func runtimeKind(_ name: String) -> String? {
+        let lower = name.lowercased()
+        return ["node", "bun", "deno", "python", "ruby", "java", "php", "perl"].first { lower == $0 || (lower.hasPrefix($0) && lower.dropFirst($0.count).allSatisfy { $0.isNumber || $0 == "." }) }
+    }
+
+    /// Options followed by a separate value, which isn't the script.
+    private static let valueOptions: [String: Set<String>] = ["node": ["-r", "--require", "--import", "--loader"], "bun": ["-r", "--require", "--import", "--loader"],
+                                                              "python": ["-W", "-X"], "ruby": ["-I", "-r"], "perl": ["-I"]]
+
     /// Only ever a file or module name, never the rest of the command line.
-    static func script(_ arguments: [String]) -> String? {
+    static func script(_ arguments: [String], kind known: String? = nil) -> String? {
+        // A program that has renamed itself has written over its arguments, so nothing after its name can be trusted.
+        guard let typed = arguments.first.map(toolName), let kind = known ?? runtimeKind(typed), typed.lowercased().hasPrefix(kind) else { return nil }
         var rest = arguments.dropFirst()
         while let a = rest.popFirst() {
             if a == "-m" { return rest.first.flatMap(clean) }
             if a == "-jar" { continue }
+            if hasCode(a, kind: kind) { return nil }
             if ["-c", "-e", "-p", "--eval", "--print", "-cp", "-classpath", "-"].contains(a) { return nil }
-            if ["-r", "--require", "--import", "--loader", "-W", "-X", "-I"].contains(a) { _ = rest.popFirst(); continue }
+            if valueOptions[kind]?.contains(a) == true { _ = rest.popFirst(); continue }
             if a.hasPrefix("-") { continue }
-            let parts = a.split(separator: "/").map(String.init)
+            guard let parts = fileName(a) else { return nil }
             // ".../node_modules/vite/bin/vite.js" is "vite" to a person.
             if let i = parts.lastIndex(of: "node_modules"), i + 1 < parts.count {
                 let p = parts[i + 1]
@@ -199,6 +210,25 @@ public enum Guide {
             return parts.last.flatMap(clean)
         }
         return nil
+    }
+
+    /// Whether an option carries a program typed straight into the command, such as `-e`, or `-pe` and `-uc` where several are run together.
+    static func hasCode(_ option: String, kind: String) -> Bool {
+        if option.hasPrefix("--") { return ["--eval", "--print"].contains { option == $0 || option.hasPrefix($0 + "=") } }
+        // The letters that take code, and those that take the rest of the option as their value.
+        let letters: [String: (code: String, value: String)] = ["node": ("ep", "rC"), "bun": ("ep", "rc"), "python": ("c", "mWXQ"), "ruby": ("e", "CEFIirx"),
+                                                                "perl": ("eE", "DFIMVimx"), "php": ("rBRE", "cdfFzSt")]
+        guard option.hasPrefix("-"), let l = letters[kind] else { return false }
+        for c in option.dropFirst() {
+            if l.code.contains(c) { return true }
+            if c == ":" || l.value.contains(c) { return false }
+        }
+        return false
+    }
+
+    /// The parts of a path. Nil for a setting such as `NAME=value` and for a web address, because either can hold a password.
+    private static func fileName(_ a: String) -> [String]? {
+        a.contains("=") || a.contains("://") ? nil : a.split(separator: "/").map(String.init)
     }
 
     private static func clean(_ s: String) -> String? {
@@ -219,8 +249,8 @@ public enum Guide {
             return Introduction(title: name, scene: .type, says: "I run commands.", busyWhen: "A command is working", ifStopped: "whatever I'm running may end too.")
         }
         if let script = d.arguments.dropFirst().first(where: { !$0.hasPrefix("-") }) {
-            let isCommand = d.arguments.contains { $0.hasPrefix("-") && !$0.hasPrefix("--") && $0.contains("c") }
-            let what = isCommand ? nil : clean(String(script.split(separator: "/").last ?? "")), place = folderName(d.folder).map { " in \($0)" } ?? ""
+            let isCommand = d.arguments.contains { $0.hasPrefix("--") ? $0.hasPrefix("--command") || $0.hasPrefix("--init-command") : $0.hasPrefix("-") && $0.lowercased().contains("c") }
+            let what = isCommand ? nil : fileName(script)?.last.flatMap(clean), place = folderName(d.folder).map { " in \($0)" } ?? ""
             return Introduction(title: name, scene: .type, says: "I'm running \(what ?? "a set of commands")\(place).", busyWhen: "The commands are working, or caught in a loop",
                                 ifStopped: "those commands end partway through.")
         }

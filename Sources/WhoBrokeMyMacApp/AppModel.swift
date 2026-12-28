@@ -276,6 +276,11 @@ final class AppModel {
         }
     }
 
+    /// How much of the bar `value` fills, from 0 to 1. Safe before there is anything to measure against.
+    nonisolated static func fill(_ value: Double, of capacity: Double) -> Double {
+        value > 0 && capacity > 0 ? min(1, value / capacity) : 0
+    }
+
     func arrange() {
         guard state == .open else { return }
         arrangeColumns()

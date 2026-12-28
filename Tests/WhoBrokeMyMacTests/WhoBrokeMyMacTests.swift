@@ -207,10 +207,33 @@ func chromeHelpersSayWhatTheyAreFor(arguments: [String], title: String) {
     let i = Guide.introduce(LaunchDetails(path: "/opt/homebrew/bin/python3.12", arguments: ["python3.12", "train.py"], folder: "/Users/me/models"), app: slack, isMain: false)
     #expect(i.says == "I'm running train.py in the models folder.")
 }
+/// Code typed into a command can hold a password, and so can what follows it.
+@Test(arguments: [["node", "-pe", "hunter2"], ["node", "--eval=1", "hunter2"], ["node", "--print", "hunter2"], ["bun", "-e", "hunter2"], ["perl", "-pe", "hunter2"],
+                  ["perl", "-0777", "-ne", "hunter2"], ["perl", "-W", "-E", "hunter2"], ["python3", "-uc", "hunter2"], ["python3", "-I", "-c", "hunter2"],
+                  ["ruby", "-W0e", "hunter2"], ["ruby", "-W", "-e", "hunter2"], ["php", "-r", "hunter2", "hunter2"], ["node", "DB=postgres://u:p@h/hunter2"],
+                  ["node", "https://h/hunter2"], ["my worker", "hunter2"]])
+func neverNamesCodeOrSettings(arguments: [String]) {
+    let kind = arguments[0] == "my worker" ? "node" : nil
+    #expect(Guide.script(arguments, kind: kind) == nil)
+}
+@Test(arguments: [(["python3", "-I", "a.py", "x"], "a.py"), (["python3", "-u", "-W", "once", "a.py"], "a.py"), (["python3", "-Wonce", "a.py"], "a.py"), (["python3", "-um", "http.server"], "http.server"),
+                  (["perl", "-MData::Dumper", "a.pl"], "a.pl"), (["perl", "-w", "a.pl"], "a.pl"), (["ruby", "-W:no-deprecated", "-I", "lib", "a.rb"], "a.rb"),
+                  (["php", "-f", "a.php"], "a.php"), (["java", "-Xmx2g", "-Dserver.port=1", "-jar", "a.jar"], "a.jar"), (["node", "-r", "/x/hook.js", "--inspect", "a.js"], "a.js")])
+func stillNamesTheScriptAfterOptions(arguments: [String], script: String) {
+    #expect(Guide.script(arguments) == script)
+}
+/// Renaming itself makes a program write over its arguments, and macOS then hands over its environment as if it were more of them.
+@Test func aRenamedProgramNeverShowsItsEnvironment() {
+    let b: [UInt8] = [2, 0, 0, 0] + Array("/bin/node\0\0\0\0\0\0\0node server\0DB=postgres://u:p@h/hunter2\0".utf8)
+    let i = Guide.introduce(LaunchDetails(path: "/bin/node", arguments: LaunchDetails.parse(b), folder: "/Users/me/app"), app: slack, isMain: false)
+    #expect(i.says == "I'm running a Node program in the app folder.")
+}
 @Test func aShellRunningAScriptIsNotATerminalSession() {
     func says(_ a: [String]) -> String { Guide.introduce(LaunchDetails(path: "/bin/zsh", arguments: a, folder: "/Users/me/app"), app: slack, isMain: false).says }
     #expect(says(["-zsh"]).contains("terminal session") && says(["zsh", "build.sh"]) == "I'm running build.sh in the app folder.")
-    #expect(says(["/bin/zsh", "-c", "curl -H secret"]) == "I'm running a set of commands in the app folder.")
+    for a in [["/bin/zsh", "-c", "curl -H secret"], ["fish", "--command", "hunter2"], ["fish", "-C", "hunter2"], ["zsh", "TOKEN=x/hunter2"]] {
+        #expect(says(a) == "I'm running a set of commands in the app folder.")
+    }
 }
 @Test func admitsWhatItDoesNotKnow() {
     let d = LaunchDetails(path: "/Users/me/Downloads/qx-sync", parentPath: "/bin/zsh")
@@ -236,6 +259,10 @@ func chromeHelpersSayWhatTheyAreFor(arguments: [String], title: String) {
     #expect(LaunchDetails.developerName("Developer ID Application: Figma, Inc. (T8RA8NE3B7)") == "Figma, Inc.")
     #expect(LaunchDetails.developerName("Software Signing") == "Apple")
 }
+@Test func anAppStoreAppIsNotSignedByApple() {
+    let who = LaunchDetails.developerName("Apple Mac OS Application Signing")
+    #expect(Guide.facts(LaunchDetails(path: "/Applications/R.app/Contents/MacOS/r"), developer: who) == "Runs inside R.app. Signed by the Mac App Store.")
+}
 
 // MARK: Stopping
 
@@ -249,6 +276,19 @@ func chromeHelpersSayWhatTheyAreFor(arguments: [String], title: String) {
     #expect(ProcessControl.stop(key, force: false))
     p.waitUntilExit()
     #expect(!ProcessControl.isRunning(key) && !ProcessControl.stop(ProcessKey(pid: 1, started: 0), force: false))
+}
+
+/// The started program only lingers until its parent asks about it, and this parent never does.
+@Test func aFinishedProcessIsNotRunningEvenIfItsParentHasNotNoticed() throws {
+    let p = Process(), out = Pipe()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/perl"); p.arguments = ["-e", "$|=1; $p=fork; if(!$p){sleep 1; exit} print \"$p\\n\"; sleep 30"]
+    p.standardOutput = out; try p.run(); defer { p.terminate() }
+    let text = String(decoding: out.fileHandleForReading.availableData, as: UTF8.self)
+    let pid = try #require(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))), key = try #require(ProcessControl.key(pid))
+    #expect(ProcessControl.isRunning(key))
+    usleep(2_000_000)
+    // It is still on macOS's list, with the same identity.
+    #expect(ProcessControl.key(pid) == key && !ProcessControl.isRunning(key) && !ProcessControl.stop(key, force: true))
 }
 
 @Test func aWaitingShellReallyStops() throws {
@@ -653,4 +693,11 @@ private let timebase: mach_timebase_info_data_t = { var t = mach_timebase_info_d
 @MainActor @Test func saysWhatIsTestingThePhone() {
     #expect(AppModel.sentence(PhoneTest(project: "Stashly"), on: "it") == "Xcode is running Stashly's tests on it.")
     #expect(AppModel.sentence(PhoneTest(project: nil), on: "me") == "Xcode is running tests on me.")
+}
+
+/// Turning an impossible number into a whole one would close the app.
+@Test func theBarIsSafeBeforeThereIsAnythingToMeasure() {
+    #expect(AppModel.fill(0, of: .leastNonzeroMagnitude) == 0 && AppModel.fill(3, of: .leastNonzeroMagnitude) == 1)
+    #expect(AppModel.fill(0, of: 0) == 0 && AppModel.fill(5, of: 0) == 0 && AppModel.fill(.nan, of: 1) == 0)
+    #expect(AppModel.fill(1, of: 4) == 0.25 && AppModel.fill(5, of: 4) == 1)
 }

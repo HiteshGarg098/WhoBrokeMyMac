@@ -1,6 +1,6 @@
 # WhoBrokeMyMac: product requirements
 
-Status: approved, M0 done, M1 built (overall memory still to be compared with Activity Monitor), M2 to M5 built (a second screen, VoiceOver, full-screen apps and the "If you stop it" lines still to be tried by hand), M6 next · 26 December 2026
+Status: version 0.1 released on 28 December 2026, tested on one Mac. This is the plan the app was built from, so where the two differ, the [README](README.md) describes the app as it is now.
 
 ## 1. Summary
 
@@ -267,8 +267,8 @@ Keep awake has one setting: keep the screen on too. It is off by default.
 
 - Public GitHub repository, GPL-3.0 licence.
 - Building from source needs no paid account.
-- A download that opens without security warnings needs Apple notarization, which requires the $99/year Developer Program. This can wait until the first public release.
-- **Name:** WhoBrokeMyMac, chosen on 27 December 2026. It was Pulse, which several Mac system monitors already use, and then Loadlings, which needed explaining. App stores, Homebrew, GitHub and domain records showed no conflict. It contains Apple's trademark "Mac", so Apple's naming guidelines and a trademark search need checking before a public release.
+- A download that opens without security warnings needs Apple notarization, which requires the $99/year Developer Program. Version 0.1 was released without it, so macOS blocks it once and the installer explains how to allow it.
+- **Name:** WhoBrokeMyMac, chosen on 27 December 2026. It was Pulse, which several Mac system monitors already use, and then Loadlings, which needed explaining. App stores, Homebrew, GitHub and domain records showed no conflict. It contains Apple's trademark "Mac", so Apple's naming guidelines were read before release, and the use seems to fit them. No formal trademark search has been done.
 
 ## 10. Milestones
 
@@ -280,7 +280,7 @@ Keep awake has one setting: keep the screen on too. It is off by default.
 | **M3** | Dot display | Real data drives the dot display within the performance budget |
 | **M4** | Culprit engine and actions | Deliberate CPU and memory hogs are named correctly; quitting works safely |
 | **M5** | Timeline, settings, accessibility | One-hour replay works; VoiceOver and Reduce Motion checked |
-| **M6** | Public release | Notarized download, README and demo video |
+| **M6** | Public release | Download, README, website and demo video. Notarizing comes later |
 
 M0 comes first because the look is the main bet, and it is cheapest to change before native code exists.
 
@@ -308,4 +308,4 @@ Confirmed on 26 December 2026:
 1. Apple silicon only, macOS 15 or later
 2. GPL-3.0 licence (changed from MIT on 28 December 2026, before the code was public)
 3. No admin helper, so system processes appear as one "macOS" group
-4. No sound
+4. No sound, apart from a soft chime with the first-launch welcome

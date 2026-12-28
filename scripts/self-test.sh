@@ -1,7 +1,7 @@
 #!/bin/sh
 # Opens the real window, walks through every state and saves pictures: scripts/self-test.sh FOLDER [--virtual-notch]
 # With --quit-test after FOLDER it checks only quitting, behind the desktop, so you can carry on using the Mac.
-# Needs scripts/build-app.sh --testing first. Quitting is tried only on three throwaway apps built here, never on yours.
+# Needs scripts/build-app.sh --testing first. Quitting is tried only on four throwaway apps built here, never on yours.
 set -e
 TEST=--self-test; [ "$2" != --quit-test ] || TEST=--quit-test
 OUT=$(mkdir -p "$1" && cd "$1" && pwd); shift

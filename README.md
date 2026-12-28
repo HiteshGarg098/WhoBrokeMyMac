@@ -9,6 +9,8 @@
 A Mac app that lives in the notch and names the app slowing your Mac down.<br>
 Every app is a little dot creature. The more of your Mac it uses, the taller its column. Trouble turns it red.
 
+**[whobrokemymac.com](https://whobrokemymac.com)**
+
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple)
 ![Apple silicon](https://img.shields.io/badge/Apple-silicon-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
@@ -67,7 +69,7 @@ WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, an
 - **No network requests, no account, no analytics.**
 - **Nothing about your usage is saved.** The last hour is held in memory and gone when the app closes. Only your settings are kept.
 - **No admin access.** macOS keeps some processes private, so those appear together as "macOS" with their use estimated.
-- **Process arguments can hold secrets,** so only the parts it recognises are shown, and it never reads their environment.
+- **Process arguments can hold secrets,** so only the parts it recognises are shown. Their environment, where passwords often live, is never shown or saved.
 - **For Claude Code** it reads each open session's status and folder, never the conversation. Messages about them are off until you turn them on in Settings.
 
 ## Status
@@ -101,7 +103,9 @@ macOS will block it, because we haven't joined Apple's paid Developer Program ye
 
 The notch then opens to say **You're all set**. If you'd rather not allow it, you can read the code and [build it yourself](#build-it-yourself).
 
-To update, quit WhoBrokeMyMac, download the new version and drag it across again. macOS may ask you to allow it again. To remove it, quit it and drag it to the Bin.
+To update, quit WhoBrokeMyMac, download the new version and drag it across again. macOS may ask you to allow it again.
+
+To remove it, turn off **Open at login** in its Settings if you had turned it on, quit it, and drag it to the Bin. To delete its settings too, run `defaults delete app.whobrokemymac.notch` in Terminal.
 
 ### Using it
 
@@ -180,12 +184,14 @@ It takes a reading every 5 seconds while asleep and every second while open, off
 
 **Built with** Swift 6, SwiftUI and AppKit. There are no third-party libraries.
 
-**Know a process it doesn't?** The explanations live in [`Guide.swift`](Sources/WhoBrokeMyMacCore/Guide.swift), and most need only one line.
+**Know a process it doesn't?** The explanations live in [`Guide.swift`](Sources/WhoBrokeMyMacCore/Guide.swift), and most need only one line. See [Contributing](CONTRIBUTING.md).
 
 ## Documentation
 
 - [Product requirements](PRD.md)
 - [Development: tests, checks and pictures](docs/DEVELOPMENT.md)
+- [Contributing](CONTRIBUTING.md)
+- [Reporting a security problem](SECURITY.md)
 
 ## Credits
 
@@ -193,6 +199,6 @@ It takes a reading every 5 seconds while asleep and every second while open, off
 
 ## Licence
 
-[GPL-3.0](LICENSE). You can use, change and share it. If you share a changed version, you must share its code under the same licence.
+Copyright © 2026 HiteshGarg098. Released under [GPL-3.0](LICENSE). You can use, change and share it. If you share a changed version, you must share its code under the same licence.
 
 Mac and macOS are trademarks of Apple Inc. WhoBrokeMyMac isn't affiliated with Apple or with the other companies named here.

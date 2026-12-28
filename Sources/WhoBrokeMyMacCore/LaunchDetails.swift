@@ -26,7 +26,8 @@ public struct LaunchDetails: Sendable {
         return parse(Array(buf.prefix(size)))
     }
 
-    /// A count, the program's path, padding, the arguments, and then the environment, which is left unread.
+    /// A count, the program's path, padding, the arguments, and then the environment, which is left out.
+    /// A program that renames itself writes over its own arguments, and then the count reaches into the environment. `Guide.fileName` turns those entries away.
     static func parse(_ b: [UInt8]) -> [String] {
         guard b.count > 4 else { return [] }
         let count = b.withUnsafeBytes { Int($0.loadUnaligned(as: Int32.self)) }
@@ -56,7 +57,7 @@ public struct LaunchDetails: Sendable {
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code else { return nil }
         var rule: SecRequirement?
         SecRequirementCreateWithString("anchor apple generic" as CFString, [], &rule)
-        guard SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSDoNotValidateResources), rule) == errSecSuccess else { return nil }
+        guard SecStaticCodeCheckValidity(code, [SecCSFlags(rawValue: kSecCSDoNotValidateResources), .noNetworkAccess], rule) == errSecSuccess else { return nil }
         var info: CFDictionary?
         SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
         guard let leaf = ((info as? [String: Any])?[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first,
@@ -66,6 +67,8 @@ public struct LaunchDetails: Sendable {
 
     /// "Developer ID Application: Figma, Inc. (T8RA8NE3B7)" becomes "Figma, Inc."
     static func developerName(_ certificate: String) -> String {
+        // Apple signs every App Store app with this one, whoever made it.
+        if certificate == "Apple Mac OS Application Signing" { return "the Mac App Store" }
         if certificate == "Software Signing" || certificate.hasPrefix("Apple Mac OS") || certificate.hasPrefix("macOS") { return "Apple" }
         var s = certificate.split(separator: ":", maxSplits: 1).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? certificate
         if s.hasSuffix(")"), let r = s.range(of: " (", options: .backwards) { s = String(s[..<r.lowerBound]) }
@@ -81,10 +84,13 @@ public enum ProcessControl {
             $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(k.pid, RUSAGE_INFO_V0, $0) }
         }
         guard ok == 0, u.ri_proc_start_abstime == k.started else { return false }
-        // A finished process waits as a zombie until its parent notices.
+        // A finished process waits as a zombie until its parent notices. macOS only describes one when the third value is 1.
         var b = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        return proc_pidinfo(k.pid, PROC_PIDTBSDINFO, 0, &b, size) != size || b.pbi_status != UInt32(SZOMB)
+        errno = 0
+        if proc_pidinfo(k.pid, PROC_PIDTBSDINFO, 1, &b, size) == size { return b.pbi_status != UInt32(SZOMB) }
+        // Being refused an answer isn't a sign that it has finished.
+        return errno != ESRCH
     }
 
     /// The program it is running now. A process can turn into another program without changing its number.

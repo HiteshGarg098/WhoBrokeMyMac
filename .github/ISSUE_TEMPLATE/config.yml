@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security or privacy problem
+    url: https://github.com/HiteshGarg098/WhoBrokeMyMac/security/advisories/new
+    about: Please report it privately here, not as a public issue.
