@@ -6,6 +6,7 @@ import AppKit
 ///   --no-notch        behave as on a Mac that has never had a notch
 ///   --no-notch-test DIR  check that, then pretend a notch appears, saving pictures. Needs --no-notch
 ///   --welcome-test DIR  show the first-launch welcome with its sound, saving a picture. Takes about 15 seconds
+///   --swipe-test DIR  leave the open panel behind by switching to a full-screen app. Use scripts/swipe-test.sh
 ///   --log             print each state change
 ///   --cost            measure the app's own processor use, asleep and open, then quit
 ///   --check-login     turn "open at login" on, then back to how it was, and report what macOS said
@@ -26,7 +27,7 @@ enum TestOptions {
         // Someone's real Claude sessions must not interrupt a test.
         notch.settings.tellsAboutClaude = false
         // Another notch app must not interrupt the other tests. Opened by hand, this copy behaves like the real one.
-        let tests = ["--self-test", "--demo", "--show", "--cost", "--check-login", "--menu-test", "--no-notch-test", "--welcome-test"]
+        let tests = ["--self-test", "--demo", "--show", "--cost", "--check-login", "--menu-test", "--no-notch-test", "--welcome-test", "--swipe-test"]
         if args.contains(where: tests.contains) { notch.findNeighbour = { _, _ in nil } }
         let start = Date()
         if args.contains("--log") {
@@ -59,6 +60,10 @@ enum TestOptions {
         if let i = args.firstIndex(of: "--welcome-test"), i + 1 < args.count {
             let dir = URL(fileURLWithPath: args[i + 1])
             Task { await WelcomeTest.run(notch, into: dir); NSApp.terminate(nil) }
+        }
+        if let i = args.firstIndex(of: "--swipe-test"), i + 1 < args.count {
+            let dir = URL(fileURLWithPath: args[i + 1])
+            Task { await SwipeTest.run(notch, into: dir); NSApp.terminate(nil) }
         }
         if args.contains("--cost") { Task { await SelfTest.cost(notch); NSApp.terminate(nil) } }
         if let i = args.firstIndex(of: "--self-test"), i + 1 < args.count {

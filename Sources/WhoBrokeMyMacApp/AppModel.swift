@@ -107,7 +107,8 @@ final class AppModel {
     @ObservationIgnored private var restHidden: Set<String>?
     var gain: Gain?
     /// Keeps the panel open while other apps are used. Ends when the panel closes.
-    var isPinned = false
+    var isPinned = false { didSet { if isPinned != oldValue { onPin() } } }
+    @ObservationIgnored var onPin: () -> Void = {}
     @ObservationIgnored var leaving: (memory: Double, total: Double)?
     var growing: Growth?
     @ObservationIgnored private var growth = GrowthWatch()

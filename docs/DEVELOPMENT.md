@@ -30,6 +30,8 @@ Quit WhoBrokeMyMac first and leave the Mac alone while it runs, because a click 
 
 To check only quitting, add `--quit-test` after the folder. That runs behind the desktop picture, so you can carry on using the Mac. Add `--still` as well to see it with Reduce Motion.
 
+To check that an open panel leaves with its desktop, run `scripts/swipe-test.sh FOLDER`. It switches between the desktop and a stand-in full-screen app for about 20 seconds, and times how long the panel stays in the way.
+
 To check sharing the notch with another notch app, run `scripts/share-test.sh FOLDER`, which builds a stand-in, or add a real one's program file, such as `Atoll.app/Contents/MacOS/Atoll`. It shows in the notch for about 30 seconds and never moves the pointer. Stay on the desktop: it stops if a full-screen app comes up, because the menu bar is then hidden. It asks macOS which window a click would reach. Clicks and the shortcut can disturb it.
 
 To check that the app itself can be quit, run `build/testing/WhoBrokeMyMac.app/Contents/MacOS/WhoBrokeMyMac --menu-test FOLDER`. It opens the real right-click menu for a moment, dismisses it, then quits with it. Add `--restart` to choose Restart instead; the copy that opens is left running for you to quit.

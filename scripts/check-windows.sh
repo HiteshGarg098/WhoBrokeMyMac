@@ -23,6 +23,7 @@ check notch scripts/self-test.sh "$OUT/notch"
 check pill scripts/self-test.sh "$OUT/pill" --virtual-notch
 mkdir -p "$OUT/no-notch"
 check no-notch build/testing/WhoBrokeMyMac.app/Contents/MacOS/WhoBrokeMyMac --no-notch --no-notch-test "$OUT/no-notch"
+check swipe scripts/swipe-test.sh "$OUT/swipe"
 afplay /System/Library/Sounds/Glass.aiff 2>/dev/null
-[ $BAD = 0 ] && echo "Finished: all passed." || echo "Finished: $BAD of 4 need a look. The details are in $OUT."
+[ $BAD = 0 ] && echo "Finished: all passed." || echo "Finished: $BAD of 5 need a look. The details are in $OUT."
 exit $BAD

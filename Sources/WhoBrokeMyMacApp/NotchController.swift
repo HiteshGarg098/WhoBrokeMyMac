@@ -61,6 +61,8 @@ final class NotchController {
     var sight = Sight()
     /// Stands in for the real pointer in tests.
     var pointerForTests: Bool?
+    /// Makes a test's switch look like a swipe, which brings no app forward until it has landed.
+    var swipesInTests = false
     var log: (String) -> Void = { _ in }
     let spot = MenuBarSpot()
     /// The second way in, when living in both.
@@ -101,6 +103,7 @@ final class NotchController {
             guard let self, model.state == .open else { return false }
             return model.press(e.keyCode, shift: e.modifierFlags.contains(.shift), command: e.modifierFlags.contains(.command))
         }
+        model.onPin = { [weak self] in if let self, model.state == .open { tie(!model.isPinned) } }
         model.onDone = { [weak self] in self?.go(.asleep) }
         model.awake.onChange = { [weak self] in self?.applyAwake() }
         lookForNotch()
@@ -122,9 +125,9 @@ final class NotchController {
         // Command-Tab and swiping between desktops involve no click.
         ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, pid = app?.processIdentifier, id = app?.bundleIdentifier
-            MainActor.assumeIsolated { if pid != getpid() { self?.movedOn(to: id) } }
+            MainActor.assumeIsolated { if pid != getpid(), self?.swipesInTests != true { self?.movedOn(to: id) } }
         }
-        ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.movedOn(to: nil); self?.followScreen() } }
+        ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.changedDesktop(); self?.followScreen() } }
         // Nobody can see an alert on a locked screen, so don't spend one there.
         for (name, paused) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
@@ -193,6 +196,26 @@ final class NotchController {
         go(.asleep)
     }
 
+    /// Whether the panel belongs to the desktop it was opened on, so a swipe carries it away with that desktop.
+    /// macOS only reports a swipe once it has landed. A window on every desktop would ride along and close on top of the next app.
+    private var isTied = false
+    private func tie(_ on: Bool) {
+        isTied = on
+        behave(panel, model.layout, isOpen: model.state == .open)
+    }
+
+    private func changedDesktop() {
+        guard isTied, !panel.isOnActiveSpace else { return movedOn(to: nil) }
+        if model.state == .open, model.causedSwitch(to: nil) {
+            // Quitting an app brought this desktop up, so the panel follows to show how it went.
+            tie(false); panel.makeKeyAndOrderFront(nil); tie(true)
+            return
+        }
+        // Finish closing out of sight. The closed shape comes back once the window is small.
+        panel.orderOut(nil)
+        if model.state == .open { log("left behind on another desktop"); go(.asleep) }
+    }
+
     func go(_ new: NotchState) {
         pending?.cancel()
         let old = model.state
@@ -210,6 +233,7 @@ final class NotchController {
             settingsWindow.close()
             panel.acceptsKeys = true
             panel.makeKeyAndOrderFront(nil)
+            tie(true)
             outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, !self.model.isPinned else { return }
@@ -227,7 +251,11 @@ final class NotchController {
             guard let self, !Task.isCancelled else { return }
             panel.setFrame(model.layout.frame(new), display: true)
             // Hand the keyboard back to the app in front.
-            if old == .open { panel.orderOut(nil); panel.orderFrontRegardless() }
+            if old == .open || isTied && new != .open {
+                panel.orderOut(nil)
+                tie(false)
+                panel.orderFrontRegardless()
+            }
             if new == .asleep { show(panel, !isHidden(model.layout)) }
             if !pointerInside { ignoreHover = false }
             if new == .asleep, isVisiting { isVisiting = false; followScreen() }
@@ -354,7 +382,7 @@ final class NotchController {
         } else { pill.orderOut(nil) }
         if isAway || isVisiting, let away { now = away }
         if now == model.layout { behave(panel, now, isOpen: model.state == .open) }
-        defer { if model.state == .asleep { show(panel, !isHidden(model.layout)) } }
+        defer { if model.state == .asleep, !isTied { show(panel, !isHidden(model.layout)) } }
         guard now != model.layout, model.state == .asleep || !NSScreen.screens.contains(where: { $0.frame == model.layout.screen }) else { return }
         model.layout = now
         place()
@@ -384,6 +412,10 @@ final class NotchController {
 
     /// A drawn pill must not cover full-screen video. Beside a real notch the strip is already black there.
     private func behave(_ p: NSPanel, _ l: NotchLayout, isOpen: Bool) {
+        if p === panel, isTied {
+            if p.collectionBehavior != [.ignoresCycle, .fullScreenAuxiliary] { p.collectionBehavior = [.ignoresCycle, .fullScreenAuxiliary] }
+            return
+        }
         let hides = hidesInFullScreen(l) && !isOpen
         let now: NSWindow.CollectionBehavior = hides ? [.canJoinAllSpaces, .stationary, .ignoresCycle] : [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         if p.collectionBehavior != now { p.collectionBehavior = now }

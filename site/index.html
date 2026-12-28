@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhoBrokeMyMac: find out what’s slowing your Mac</title>
+<meta name="description" content="A free, open-source Mac app that lives in your notch or menu bar, names the app slowing your Mac down, and lets you quit it.">
+<link rel="canonical" href="https://hiteshgarg098.github.io/WhoBrokeMyMac/">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hiteshgarg098.github.io/WhoBrokeMyMac/">
+<meta property="og:title" content="WhoBrokeMyMac: find out what’s slowing your Mac">
+<meta property="og:description" content="A free, open-source Mac app that lives in your notch or menu bar, names the app slowing your Mac down, and lets you quit it.">
+<meta property="og:image" content="https://hiteshgarg098.github.io/WhoBrokeMyMac/social.png">
+<meta property="og:image:alt" content="Your Mac is slow. Find out who did it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<div id="top" style="background: #ECEEF1; color: #17181A; font-family: Onest, system-ui, sans-serif; overflow: hidden">
+<main><div class="hero"><header class="top">
+<a class="brand" href="#top" style="display: flex; align-items: center; gap: 10px; padding: 18px 12px 0 32px; font-size: 16px; font-weight: 600; text-decoration: none"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#000"></rect><g fill="#F1F1F1"><circle cx="8" cy="8" r="2.6"></circle><circle cx="15" cy="8" r="2.6"></circle><circle cx="22" cy="8" r="2.6"></circle><circle cx="8" cy="15" r="2.6"></circle><circle cx="15" cy="15" r="2.6"></circle><circle cx="8" cy="22" r="2.6"></circle><circle cx="15" cy="22" r="2.6"></circle><circle cx="22" cy="22" r="2.6"></circle></g><circle cx="22" cy="15" r="3.9" fill="#FF2D2D"></circle></svg>WhoBrokeMyMac</a>
+<section class="panel" aria-label="Demo with made-up readings" style="background: #000; color: #fff; border-radius: 0 0 40px 40px; padding: 26px 32px 28px; min-width: 0">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 66px" class="say">
+<div><div aria-live="polite" style="font-family: Doto, monospace; font-weight: 800; font-size: 26px; line-height: 1.12" data-t="title">Tab Hoarder is using the most CPU</div><div style="font-size: 14px; color: #A5A5A5; margin-top: 4px" data-t="sub">31% of all CPU, for 39 seconds</div></div>
+<div class="acts" style="display: flex; gap: 8px; flex: none"><button type="button" data-on="keep" style="display: var(--askd); min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #2A2A2A; color: #fff; font-size: 15px; font-weight: 600">Keep it open</button><button type="button" data-on="press" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: #F2F2F2; color: #000; font-size: 15px; font-weight: 600" data-t="action">Quit</button></div></div>
+<div style="display: flex; justify-content: space-between; margin: 10px 0 7px; font-size: 13px; font-weight: 600"><span>Whole Mac</span><span data-t="used"></span></div>
+<canvas data-ref="bar" width="1250" height="30" role="img" aria-label="How much of the whole Mac is in use" style="display: block; width: 100%; height: auto"></canvas>
+<canvas data-ref="cv" width="1250" height="290" role="img" aria-label="Dot creatures standing on columns, one for each app. The tallest is the app using the most." style="display: block; width: 100%; height: auto; margin-top: 14px"></canvas>
+<div style="display: grid; grid-template-columns: var(--cols); margin: 8px 0 16px; text-align: center" class="nm">
+<template data-list="cast"><div style="color: var(--color); font-size: 12px; line-height: 1.35"><div style="font-weight: 600" data-t="n"></div><div data-t="v"></div></div></template></div>
+<div class="tabs" role="group" aria-label="Show another resource"><template data-list="tabs"><button type="button" data-press aria-pressed="false" style="background: var(--bg); color: var(--fg)"><b data-t="n"></b><span data-t="t"></span></button></template></div>
+</section>
+<nav class="links" aria-label="Main" style="font-size: 15px"><a href="#how" style="text-decoration: none">Features</a><a href="#privacy" style="text-decoration: none">Privacy</a><a href="#questions" style="text-decoration: none">Questions</a></nav>
+</header>
+<div class="pitch" style="text-align: center; padding: 40px 24px 0">
+<h1 style="margin: 0; font-size: clamp(35px, 5.9vw, 84px); line-height: 1; letter-spacing: -.045em; font-weight: 700">Your Mac is slow.<br>Find out who did it.</h1>
+<p style="margin: 24px auto 0; max-width: 540px; font-size: 20px; line-height: 1.5; text-wrap: balance; color: #4B4F55">It lives in your notch or menu bar, names the app slowing things down, and lets you quit it.</p>
+<a href="#download" style="display: inline-flex; align-items: center; min-height: 56px; padding: 0 30px; border-radius: 28px; font-size: 17px; font-weight: 600; text-decoration: none; margin-top: 30px; background: #000; color: #fff">Download the beta</a> <a href="https://github.com/HiteshGarg098/WhoBrokeMyMac" style="display: inline-flex; align-items: center; min-height: 56px; padding: 0 22px; font-size: 17px; font-weight: 600; text-underline-offset: 5px">View the code</a>
+<p style="margin: 14px 0 0; font-size: 14px; color: #5A5F66">Free public beta. For Macs with Apple silicon, macOS 15 or later.</p></div></div>
+
+<section id="film" class="wrap gap">
+<div class="head"><h2 style="margin: 0; font-size: clamp(36px, 4.7vw, 66px); line-height: 1.03; letter-spacing: -.035em; font-weight: 700; text-wrap: balance">The whole case in 54 seconds.</h2><p style="margin: 0; font-size: 19px; line-height: 1.55; text-wrap: pretty; color: #4B4F55">A slow Mac, a culprit and a quick exit. Turn the sound on.</p></div>
+<div class="film" id="player" style="position: relative; background: #000; border-radius: 40px; overflow: hidden; aspect-ratio: 16 / 9"><video poster="film.jpg" preload="none" playsinline aria-label="The launch film" style="display: block; width: 100%; height: 100%"><source src="film.mp4" type="video/mp4"></video><button type="button" data-play style="position: absolute; left: 28px; bottom: 28px; display: inline-flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 28px 0 24px; border: 0; border-radius: 28px; background: #fff; color: #000; font-size: 17px; font-weight: 600"><svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M1 1l14 8-14 8z" fill="#000"></path></svg>Play the film</button></div>
+</section>
+
+<section id="how" class="wrap gap">
+<div class="head"><h2 style="margin: 0; font-size: clamp(36px, 4.7vw, 66px); line-height: 1.03; letter-spacing: -.035em; font-weight: 700; text-wrap: balance">Silent, until it matters.</h2><p style="margin: 0; font-size: 19px; line-height: 1.55; text-wrap: pretty; color: #4B4F55">It ignores short spikes. When something strains your Mac for long enough to count, the notch opens and names it. Curious sooner? Just point at the notch.</p></div>
+<div class="notice">
+<div class="pick" role="group" aria-label="Choose what happens"><template data-list="alerts"><button type="button" data-press aria-pressed="false" style="background: var(--bg); color: var(--fg)" data-t="n"></button></template></div>
+<div class="screen" style="background: #000; border-radius: 30px 30px 0 0; padding: 14px 14px 0; min-width: 0"><div style="position: relative; background: #C5CEDB; border-radius: 17px 17px 0 0; overflow: hidden; height: 400px">
+<canvas data-ref="wall" width="1000" height="640" aria-hidden="true" style="position: absolute; left: 50%; bottom: -40px; width: 780px; margin-left: -390px"></canvas>
+<div class="menus" style="position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; padding: 7px 18px; font-size: 13px; font-weight: 500"><span>File&ensp; Edit&ensp; View</span><span>9:41</span></div>
+<div aria-live="polite" style="position: relative; box-sizing: border-box; width: var(--nw); max-width: 94%; height: var(--nh); margin: 0 auto; background: #000; color: #fff; border-radius: 0 0 var(--nr) var(--nr); overflow: hidden; transition: width .35s cubic-bezier(.2,.9,.3,1), height .35s cubic-bezier(.2,.9,.3,1)"><div style="display: var(--nd); align-items: center; gap: 18px; padding: 38px 24px 0"><canvas data-ref="say" width="216" height="192" aria-hidden="true" style="flex: none; width: 60px; height: 53px"></canvas><div style="min-width: 0"><div style="font-family: Doto, monospace; font-weight: 800; font-size: 23px; line-height: 1.1" data-t="at">Tab Hoarder</div><div style="margin-top: 5px; font-size: 14px; line-height: 1.35; color: #B5B5B5" data-t="ad">31% of all CPU, for 35 seconds</div></div></div></div>
+</div></div></div></section>
+
+<section class="wrap gap">
+<div class="head"><h2 style="margin: 0; font-size: clamp(36px, 4.7vw, 66px); line-height: 1.03; letter-spacing: -.035em; font-weight: 700; text-wrap: balance">Know what you’re closing.</h2><p style="margin: 0; font-size: 19px; line-height: 1.55; text-wrap: pretty; color: #4B4F55">Look inside an app. Its parts tell you what they do, and what you’d lose by stopping them.</p></div>
+<div class="inside black" style="background: #000; color: #fff; border-radius: 40px; padding: 36px">
+<div style="min-width: 0"><div aria-live="polite" style="background: #F2F2F2; color: #000; padding: 20px 22px; min-height: 104px; box-sizing: border-box"><div style="font-size: 20px; line-height: 1.35; font-weight: 600" data-t="pi">I run what’s inside one or more of your open tabs.</div><div style="margin-top: 6px; font-size: 15px; line-height: 1.4; color: #3F3F3F">If you stop it, <span data-t="ps">those tabs show an error until you reload them. Anything typed there may be lost.</span></div></div>
+<canvas data-ref="big" width="1000" height="520" role="img" aria-label="The chosen process as a large dot creature with a picture of its job" style="display: block; width: 100%; height: auto; margin-top: 22px"></canvas></div>
+<div class="procs"><div style="font-family: Doto, monospace; font-weight: 800; font-size: 28px; padding: 0 20px 14px">Tab Hoarder</div><template data-list="procs"><button type="button" data-press aria-pressed="false" style="background: var(--bg); color: var(--fg)"><span data-t="n"></span><span style="font-size: 16px" data-t="v"></span></button></template></div>
+</div></section>
+
+<section style="background: #FF2D2D; color: #000; margin-top: 124px; padding: 92px 0 88px"><div class="wrap">
+<div style="max-width: 760px; margin-bottom: 64px"><h2 style="margin: 0; font-size: clamp(36px, 4.7vw, 66px); line-height: 1.03; letter-spacing: -.035em; font-weight: 700; text-wrap: balance">Quit it, and know it’s gone.</h2></div>
+<ol class="steps"><li><canvas data-ref="q1" width="340" height="220" role="img" aria-label="A calm black dot creature" style="display: block; width: 100%; height: auto"></canvas><h3>It warns you first.</h3><p>You see what will close, then choose <strong>Keep it open</strong> or <strong>Quit anyway</strong>.</p></li><li><canvas data-ref="q2" width="340" height="220" role="img" aria-label="The creature trembling" style="display: block; width: 100%; height: auto"></canvas><h3>It waits for the app to close.</h3><p>If the app won’t close, it tells you. Force quit is there, with its own warning.</p></li><li><canvas data-ref="q3" width="340" height="220" role="img" aria-label="The creature bursting into dots" style="display: block; width: 100%; height: auto"></canvas><h3>It checks what came back.</h3><p>See roughly how much memory was freed. If the app reopens within a minute, it says so.</p></li></ol>
+</div></section>
+
+<section class="wrap gap">
+<div class="head"><h2 style="margin: 0; font-size: clamp(36px, 4.7vw, 66px); line-height: 1.03; letter-spacing: -.035em; font-weight: 700; text-wrap: balance">It was slow ten minutes ago?</h2><p style="margin: 0; font-size: 19px; line-height: 1.55; text-wrap: pretty; color: #4B4F55">Drag back through the last hour and see which app was busy at that moment.</p></div>
+<div class="black" style="background: #000; color: #fff; border-radius: 40px; padding: 36px 40px 32px">
+<div aria-live="polite" style="min-height: 60px"><div style="font-family: Doto, monospace; font-weight: 800; font-size: 28px; line-height: 1.12" data-t="rt"></div><div style="margin-top: 5px; font-size: 15px; color: #A5A5A5" data-t="rd"></div></div>
+<canvas data-ref="re" width="1800" height="260" role="img" aria-label="Dot creatures on columns, showing how busy each app was at the chosen minute" style="display: block; width: 100%; height: auto; margin-top: 18px"></canvas>
+<div style="display: grid; grid-template-columns: var(--cols); margin: 10px 0 26px; text-align: center" class="nm"><template data-list="past"><div style="color: var(--color); font-size: 14px; line-height: 1.4"><div style="font-weight: 600" data-t="n"></div><div data-t="v"></div></div></template></div>
+<div style="position: relative"><input class="range" type="range" min="0" max="59" step="1" value="49" data-range aria-label="Rewind the last hour"><canvas data-ref="tl" width="1800" height="210" role="img" aria-label="Timeline of the last hour" style="display: block; width: 100%; height: auto"></canvas></div>
+<div style="display: flex; justify-content: space-between; margin-top: 8px; font-size: 14px; color: #A5A5A5"><span>1 hour ago</span><span>Drag to rewind</span><span>Now</span></div>
+</div></section>
+
+<section class="wrap gap">
+<div style="margin-bottom: 52px"><h2 style="margin: 0; font-size: clamp(36px, 4.7vw, 66px); line-height: 1.03; letter-spacing: -.035em; font-weight: 700; text-wrap: balance">It fits how you work.</h2></div>
+<div class="fits"><div class="mug" style="background: #000; color: #fff; border-radius: 40px; padding: 32px 36px 36px"><canvas data-ref="cup" width="1040" height="460" role="img" aria-label="A dot creature beside a steaming cup of coffee" style="display: block; width: 100%; height: auto"></canvas><h3 style="margin: 24px 0 0; font-size: 28px; letter-spacing: -.02em">Awake until the job is done</h3><p style="margin: 10px 0 0; font-size: 18px; line-height: 1.5; color: #C9C9C9">Pick a running build or download. Your Mac stays awake until it ends, then it can sleep again. Or keep it awake for an hour, two hours or until you turn it off.</p></div>
+<ul class="six">
+<li><canvas data-i="1" data-ref="i1" width="110" height="90" aria-hidden="true" style="display: block; width: 66px; height: 54px"></canvas><h3>Notch or no notch</h3><p>On other screens, a small pill appears instead. If another app uses your notch, it offers to move to the menu bar.</p></li>
+<li><canvas data-i="2" data-ref="i2" width="110" height="90" aria-hidden="true" style="display: block; width: 66px; height: 54px"></canvas><h3>Quiet in full screen</h3><p>Alerts stay out of the way of films, games and presentations in full screen.</p></li>
+<li><canvas data-i="0" data-ref="i0" width="110" height="90" aria-hidden="true" style="display: block; width: 66px; height: 54px"></canvas><h3>Ignore any app</h3><p>Expecting an app to work hard? Turn off alerts for that one.</p></li>
+</ul></div>
+<h3 class="devs">And if you build software</h3>
+<ul class="six row">
+<li><canvas data-ref="i3" width="110" height="90" aria-hidden="true" style="display: block; width: 66px; height: 54px"></canvas><h3>Simulated iPhones</h3><p>Each one gets its own creature, so a forgotten one is easy to spot and shut down.</p></li>
+<li><canvas data-ref="i4" width="110" height="90" aria-hidden="true" style="display: block; width: 66px; height: 54px"></canvas><h3>Leftover processes</h3><p>It spots busy processes still running after the app that started them has gone.</p></li>
+<li><canvas data-ref="i5" width="110" height="90" aria-hidden="true" style="display: block; width: 66px; height: 54px"></canvas><h3>Claude Code</h3><p>It can tell you when a session finishes or needs an answer. This is off until you turn it on.</p></li>
+</ul></section>
+
+<section id="privacy" class="wrap gap two" style="align-items: start">
+<div><h2 style="margin: 0; font-size: clamp(36px, 4.7vw, 66px); line-height: 1.03; letter-spacing: -.035em; font-weight: 700; text-wrap: balance">What it sees stays on your Mac.</h2></div>
+<ul class="facts"><li><strong>No account, no analytics</strong>Nothing about how you use your Mac is sent anywhere.</li><li><strong>Your usage is never saved</strong>The last hour is held in memory and gone when the app closes.</li><li><strong>No admin access</strong>It works with what macOS lets any app see.</li><li><strong>Open source</strong>Don’t take our word for it. <a href="https://github.com/HiteshGarg098/WhoBrokeMyMac">Read the code on GitHub</a>, under the GPL-3.0 licence.</li></ul>
+</section>
+
+<section id="questions" class="wrap gap two" style="align-items: start">
+<div><h2 style="margin: 0; font-size: clamp(36px, 4.7vw, 66px); line-height: 1.03; letter-spacing: -.035em; font-weight: 700; text-wrap: balance">Before you download</h2></div><div>
+<details><summary>Which Macs does it work on?</summary><p>Macs with Apple silicon, on macOS 15 or later. It has been tested on one M5 Mac so far, so it may behave differently on yours.</p></details>
+<details><summary>Why does macOS warn me about it?</summary><p>Apple checks apps from developers who pay for its yearly membership. This beta hasn’t been through that check, so you have to allow it yourself. You can read the code or build your own copy first.</p></details>
+<details><summary>Could an alert appear during a call?</summary><p>Yes. It can’t tell when you’re sharing your screen. You can set alerts to only glow red instead.</p></details>
+<details><summary>Will it slow my Mac down?</summary><p>It checks every 5 seconds while closed. On our M5 test Mac, that used about 0.4% of one processor core.</p></details>
+<details><summary>Can quitting an app lose my work?</summary><p>It can, so you are always warned first and told what will close. Save your work before you quit anything.</p></details>
+</div></section>
+</main>
+<section id="download" style="background: #000; color: #fff; margin-top: 124px; text-align: center; padding: 100px 0 0">
+<div style="padding: 0 24px"><h2 style="margin: 0; font-size: clamp(36px, 4.7vw, 66px); line-height: 1.03; letter-spacing: -.035em; font-weight: 700; text-wrap: balance">Find out who did it.</h2>
+<a href="https://github.com/HiteshGarg098/WhoBrokeMyMac/releases/latest/download/WhoBrokeMyMac.dmg" style="display: inline-flex; align-items: center; min-height: 56px; padding: 0 30px; border-radius: 28px; font-size: 17px; font-weight: 600; text-decoration: none; margin-top: 36px; background: #fff; color: #000">Download the beta</a><p style="margin: 14px 0 0; font-size: 14px; color: #A5A5A5">Free public beta. For Macs with Apple silicon, macOS 15 or later.</p>
+<div class="first"><div><h3 style="margin: 0; font-size: 22px; line-height: 1.25; letter-spacing: -.015em">Opening it the first time</h3><p style="margin: 8px 0 0; font-size: 17px; line-height: 1.5; color: #B5B5B5">We haven’t joined Apple’s paid Developer Program yet, so Apple hasn’t checked this beta. macOS will block it once.</p></div>
+<ol><li>Drag WhoBrokeMyMac to Applications, then open it from there. When macOS stops it, click <strong>Done</strong>.</li><li>In the installer window, double-click <strong>Privacy &amp; Security</strong>, then scroll down.</li><li>Click <strong>Open Anyway</strong> beside WhoBrokeMyMac, and confirm.</li></ol></div>
+<p style="margin: 44px auto 0; max-width: 560px; font-size: 17px; line-height: 1.5; color: #B5B5B5">Rather build it yourself? <a href="https://github.com/HiteshGarg098/WhoBrokeMyMac#build-it-yourself" style="color: #fff">Follow the steps on GitHub</a>.</p></div>
+<canvas data-ref="crowd" width="1440" height="200" role="img" aria-label="A line of white dot creatures with one red one among them" style="display: block; height: 112px; margin: 72px auto 0"></canvas>
+<footer style="display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; text-align: left; padding: 26px 32px 32px; font-size: 14px; color: #A5A5A5; border-top: 1px solid #2A2A2A"><span>WhoBrokeMyMac. Demos use made-up apps and readings. Not affiliated with Apple.</span><span style="display: flex; gap: 24px"><a href="#privacy" style="color: #fff">Privacy</a><a href="#questions" style="color: #fff">Questions</a><button type="button" data-on="toggle" style="border: 0; padding: 0; background: none; color: #fff; font-size: 14px; text-decoration: underline" data-t="motion">Pause motion</button></span></footer>
+</section></div>
+</body>
+</html>
