@@ -17,11 +17,9 @@ Every app is a little dot creature. The more of your Mac it uses, the taller its
 ![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-3DA639)
 ![Status: beta](https://img.shields.io/badge/status-beta-E6A23C)
 
-<img src="docs/images/open.png" alt="The open panel: Google Chrome is using the most CPU, shown as a tall red column beside eight shorter ones" width="80%">
+<img src="docs/images/demo.gif" alt="The notch names Tab Hoarder as using the most CPU, opens to show every app as a dot creature, then warns before quitting it. The creature bursts into dots." width="80%">
 
-<img src="docs/images/surfacing.png" alt="The notch stretched to say Google Chrome, 31% of all CPU, for 35 seconds" width="60%">
-
-<sub>The real app with made-up readings.</sub>
+<sub>Cut from the launch film. App names and readings are made up.</sub>
 
 </div>
 
@@ -32,6 +30,16 @@ The fan spins up, everything stutters, and Activity Monitor offers you a table o
 WhoBrokeMyMac gives you the answer instead: which app it is, what it's doing, and what happens if you stop it. The rest of the time it looks like an ordinary notch.
 
 ## Features
+
+<div align="center">
+
+<img src="docs/images/open.png" alt="The open panel: Google Chrome is using the most CPU, shown as a tall red column beside eight shorter ones" width="80%">
+
+<img src="docs/images/surfacing.png" alt="The notch stretched to say Google Chrome, 31% of all CPU, for 35 seconds" width="60%">
+
+<sub>The real app with made-up readings.</sub>
+
+</div>
 
 **See it**
 - CPU, memory, GPU, energy, network and disk, for the whole Mac and for each app.
