@@ -166,7 +166,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Open at login", isOn: Binding(get: { login == .enabled || login == .requiresApproval }, set: setLogin))
+                Toggle("Open at login", isOn: Binding(get: { login == .enabled || login == .requiresApproval }, set: { setLogin($0) }))
                 if login == .requiresApproval {
                     HStack {
                         Text("macOS needs you to allow this.").foregroundStyle(.secondary)
