@@ -20,7 +20,7 @@ Ideas for launch videos, posts and the website. Add a row whenever we build a sm
 | Small thing | Why people will like it | Film |
 |---|---|---|
 | Every app is its own dot creature, and its column grows with use | You see the problem before reading a word | Yes |
-| Processes introduce themselves in the first person | "I run what's inside one or more of your open tabs" beats `mds_stores` | No |
+| Processes introduce themselves in the first person | "I run what's inside one or more of your open tabs" beats `Google Chrome Helper (Renderer)` | No |
 | The creature itself warns you before you quit it | You learn what you'd lose, in plain words | Yes |
 | A wide-eyed creature and a cup of coffee sit by the notch during Keep awake | You can't forget it's on | Yes |
 | Creatures hop faster under load | The panel feels alive | Not checked |
@@ -31,6 +31,8 @@ Ideas for launch videos, posts and the website. Add a row whenever we build a sm
 |---|---|---|
 | If it doesn't recognise a process, it says so | It never guesses | No |
 | It counts the memory that really came back, and never claims more than the app was using | No fake "cleaned 8 GB" | Partly: the result, not the promise |
+| A one-time welcome with a soft chime on first open | You know the install worked | No |
+| No notch? It lives in the menu bar, and Settings hides the notch choices | It doesn't feel like an afterthought | Not checked |
 | It lists itself among your apps | It hides nothing, including its own use | No |
 | Keep awake names the apps already keeping your Mac awake | It solves "why won't my Mac sleep?" | No |
 
@@ -48,7 +50,7 @@ Ideas for launch videos, posts and the website. Add a row whenever we build a sm
 | Small thing | Why people will like it | Film |
 |---|---|---|
 | "Claude needs you" when a Claude Code session is waiting (off until turned on) | You stop checking the terminal | Yes |
-| Keep awake until a build or download ends | You pick the job from a list | Yes |
+| Keep awake until a build or script ends (not a browser download) | You pick the job from a list | Yes |
 | Each simulated iPhone is its own creature, and can be shut down | They're easy to forget and use a lot of memory | No |
 | It warns you if Xcode is testing on that phone | It saves a test run | No |
 | It spots busy processes left behind after their parent closed | It finds what nobody else is looking for | No |
